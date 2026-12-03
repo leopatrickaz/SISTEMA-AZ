@@ -855,8 +855,14 @@ async function baixarArquivo(blob, nome) {
   if (isIOS && navigator.share) {
     const file = new File([blob], nome, { type: blob.type || 'application/pdf' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: nome });
-      return;
+      try {
+        await navigator.share({ files: [file], title: nome });
+        return;
+      } catch (e) {
+        // Usuário fechou a tela de compartilhamento: não é erro.
+        if (e && e.name === 'AbortError') return;
+        // Qualquer outra falha: cai no download normal abaixo.
+      }
     }
   }
   const url = URL.createObjectURL(blob);

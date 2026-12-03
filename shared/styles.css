@@ -649,3 +649,11 @@ input[type=number] { -moz-appearance: textfield; }
   border-color: var(--destructive);
   color: var(--destructive);
 }
+
+/* ── Campos no celular ────────────────────────────────────── */
+/* O Safari do iPhone dá zoom sozinho ao focar um campo com fonte
+   menor que 16px. Em telas pequenas a fonte sobe para 16px (inclusive
+   onde o tamanho vem de style inline) para a tela não ficar pulando. */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+}

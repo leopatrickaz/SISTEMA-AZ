@@ -186,7 +186,21 @@ function criarAutoComplete(input, getSugestoes, onSelecionar) {
   let dropdown = null;
 
   function fechar() {
-    if (dropdown) { dropdown.remove(); dropdown = null; }
+    if (!dropdown) return;
+    dropdown.remove();
+    dropdown = null;
+    window.removeEventListener('scroll', posicionar, true);
+    window.removeEventListener('resize', posicionar);
+  }
+
+  // Mantém a lista grudada no campo quando o modal rola (no celular isso
+  // acontece o tempo todo, e antes a lista ficava para trás).
+  function posicionar() {
+    if (!dropdown) return;
+    const r = input.getBoundingClientRect();
+    dropdown.style.width = r.width + 'px';
+    dropdown.style.top   = (r.bottom + 4) + 'px';
+    dropdown.style.left  = r.left + 'px';
   }
 
   function mostrar(q) {
@@ -213,6 +227,8 @@ function criarAutoComplete(input, getSugestoes, onSelecionar) {
     });
 
     document.body.appendChild(dropdown);
+    window.addEventListener('scroll', posicionar, true);
+    window.addEventListener('resize', posicionar);
   }
 
   // Mostra tudo ao focar
@@ -408,8 +424,15 @@ async function gerarTabelaPrecosPDF() {
     if (isIOS && navigator.share) {
       const file = new File([pdfBlob], nomeArquivo, { type: 'application/pdf' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: nomeArquivo });
-        return;
+        try {
+          await navigator.share({ files: [file], title: nomeArquivo });
+          showToast('PDF gerado com sucesso!');
+          return;
+        } catch (e) {
+          // Usuário fechou a tela de compartilhamento: não é erro.
+          if (e && e.name === 'AbortError') return;
+          // Qualquer outra falha: cai no download normal abaixo.
+        }
       }
     }
 
@@ -516,7 +539,7 @@ async function abrirTabela(id) {
     if (isIOS && navigator.share) {
       const file = new File([blob], nome, { type: 'application/pdf' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: nome });
+        navigator.share({ files: [file], title: nome }).catch(() => {});
         return;
       }
     }
