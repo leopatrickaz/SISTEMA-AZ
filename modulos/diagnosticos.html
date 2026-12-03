@@ -108,28 +108,33 @@
     </div>
     <div class="modal-body">
 
+      <div class="form-field">
+        <label class="form-label">Cliente *</label>
+        <input id="dgCliente" placeholder="Nome do cliente" oninput="validarFormulario()" />
+      </div>
+
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <div class="form-field">
           <label class="form-label">Tipo de peça *</label>
-          <select id="dgTipo">
+          <select id="dgTipo" onchange="validarFormulario()">
             <option value="Motor de Partida">Motor de Partida</option>
             <option value="Alternador">Alternador</option>
           </select>
         </div>
         <div class="form-field">
           <label class="form-label">Número da O.S *</label>
-          <input id="dgOs" placeholder="Ex: 3165" />
+          <input id="dgOs" placeholder="Ex: 3165" oninput="validarFormulario()" />
         </div>
       </div>
 
       <div class="form-field">
-        <label class="form-label">Data</label>
-        <input type="date" id="dgData" />
+        <label class="form-label">Data *</label>
+        <input type="date" id="dgData" oninput="validarFormulario()" />
       </div>
 
       <div class="form-field">
         <label class="form-label">Diagnóstico *</label>
-        <textarea id="dgTexto" rows="7" oninput="atualizarPreview()"
+        <textarea id="dgTexto" rows="7" oninput="atualizarPreview(); validarFormulario()"
                   placeholder="Cole aqui o texto com a constatação e as causas.&#10;&#10;Ex:&#10;Alternador todo queimado&#10;Comutador grudando&#10;Excesso de partidas prolongadas&#10;Curto nos chicotes"
                   style="width:100%;box-sizing:border-box;font-size:13px;border:1px solid #e2e5ec;border-radius:8px;padding:10px;resize:vertical;font-family:inherit;line-height:1.5;color:#1a1d2e;caret-color:#1a1d2e"></textarea>
         <div style="font-size:11px;color:var(--muted);margin-top:4px">
@@ -151,7 +156,8 @@
 
       <div class="form-actions">
         <button class="btn btn-ghost" onclick="closeDiagnosticoModal()">Cancelar</button>
-        <button class="btn btn-primary" onclick="gerarDiagnosticoPDF()">Gerar PDF</button>
+        <button class="btn btn-primary" id="btnGerarPdf" onclick="gerarDiagnosticoPDF()" disabled
+                style="opacity:.45;cursor:not-allowed">Gerar PDF</button>
       </div>
 
     </div>
@@ -433,8 +439,27 @@ function atualizarPreview() {
 
 let _fotos = [];   // { file, dataUrl, img }
 
+// O botão só libera quando todos os campos obrigatórios estiverem preenchidos
+// (as fotos são opcionais).
+function validarFormulario() {
+  const { constatacao } = interpretarTexto(document.getElementById('dgTexto').value);
+  const completo = !!(
+    document.getElementById('dgCliente').value.trim() &&
+    document.getElementById('dgTipo').value &&
+    document.getElementById('dgOs').value.trim() &&
+    document.getElementById('dgData').value &&
+    constatacao
+  );
+  const botao = document.getElementById('btnGerarPdf');
+  botao.disabled = !completo;
+  botao.style.opacity = completo ? '' : '.45';
+  botao.style.cursor = completo ? '' : 'not-allowed';
+  return completo;
+}
+
 function openDiagnosticoModal() {
   _fotos = [];
+  document.getElementById('dgCliente').value = '';
   document.getElementById('dgTipo').value = 'Motor de Partida';
   document.getElementById('dgOs').value = '';
   document.getElementById('dgTexto').value = '';
@@ -442,6 +467,7 @@ function openDiagnosticoModal() {
   document.getElementById('dgPreview').style.display = 'none';
   document.getElementById('dgFotos').value = '';
   document.getElementById('dgFotosPreview').innerHTML = '';
+  validarFormulario();
   document.getElementById('diagnosticoOverlay').classList.add('open');
 }
 
@@ -541,7 +567,7 @@ function comoJpeg(img) {
   return canvas.toDataURL('image/jpeg', 0.95);
 }
 
-async function montarPdf({ tipo, os, data, constatacao, causas, fotos }) {
+async function montarPdf({ tipo, os, cliente, data, constatacao, causas, fotos }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
   azRegistrarFontesInter(doc);
@@ -578,6 +604,7 @@ async function montarPdf({ tipo, os, data, constatacao, causas, fotos }) {
   doc.setTextColor(MUTED);
   doc.setFont('Inter'); doc.setFontSize(9);
   doc.text(data, LARG - MARG, Y(y), { align: 'right' });
+  doc.text('Cliente: ' + cliente, LARG - MARG, Y(y - 5), { align: 'right' });
 
   // Rótulo de seção + linha fina; devolve o y do conteúdo
   function secao(yAtual, rotulo) {
@@ -687,22 +714,21 @@ async function gerarDiagnosticoPDF() {
   const tipo = document.getElementById('dgTipo').value;
   const osBruto = document.getElementById('dgOs').value.trim();
   const dataIso = document.getElementById('dgData').value;
+  const cliente = document.getElementById('dgCliente').value.trim();
 
-  if (!osBruto) { showToast('Informe o número da O.S', 'error'); return; }
+  if (!validarFormulario()) { showToast('Preencha todos os campos', 'error'); return; }
 
   const { constatacao, causas } = interpretarTexto(document.getElementById('dgTexto').value);
-  if (!constatacao) { showToast('Cole o texto do diagnóstico', 'error'); return; }
-
   const os = normalizarOs(osBruto).replace(/^O\.S\s*/, '');
-  const data = fmtDate(dataIso || today());
+  const data = fmtDate(dataIso);
 
   showLoading(true);
   try {
-    const doc = await montarPdf({ tipo, os, data, constatacao, causas, fotos: _fotos });
+    const doc = await montarPdf({ tipo, os, cliente, data, constatacao, causas, fotos: _fotos });
     const nomeArquivo = 'Diagnóstico - ' + tipo + ' O.S ' + os + '.pdf';
     const pdfBlob = doc.output('blob');
 
-    await salvarNoHistorico({ tipo, os, dataIso: dataIso || today(), constatacao, causas, pdfBlob, nomeArquivo });
+    await salvarNoHistorico({ tipo, os, cliente, dataIso, constatacao, causas, pdfBlob, nomeArquivo });
 
     baixarArquivo(pdfBlob, nomeArquivo);
     closeDiagnosticoModal();
@@ -745,7 +771,7 @@ function pastaDoDiagnostico(os, id) {
   return AZ_DB.storage.caminho(prefixo, 'O.S ' + os, id);
 }
 
-async function salvarNoHistorico({ tipo, os, dataIso, constatacao, causas, pdfBlob, nomeArquivo }) {
+async function salvarNoHistorico({ tipo, os, cliente, dataIso, constatacao, causas, pdfBlob, nomeArquivo }) {
   const id = (window.crypto && crypto.randomUUID)
     ? crypto.randomUUID()
     : 'dg_' + Date.now() + '_' + Math.random().toString(36).slice(2);
@@ -768,6 +794,7 @@ async function salvarNoHistorico({ tipo, os, dataIso, constatacao, causas, pdfBl
       id,
       tipo_peca: tipo,
       os,
+      cliente,
       constatacao,
       causas,
       fotos: fotosUrls,
@@ -784,7 +811,7 @@ async function salvarNoHistorico({ tipo, os, dataIso, constatacao, causas, pdfBl
 async function carregarDiagnosticos() {
   try {
     const lista = await AZ_DB.get(AZ_DB.tbl('diagnosticos'),
-      '?select=id,tipo_peca,os,constatacao,causas,fotos,data,pdf_url,nome_arquivo,criado_em&order=criado_em.desc.nullslast');
+      '?select=id,tipo_peca,os,cliente,constatacao,causas,fotos,data,pdf_url,nome_arquivo,criado_em&order=criado_em.desc.nullslast');
     _diagnosticos = lista || [];
   } catch (e) {
     console.error('Erro ao carregar diagnósticos:', e);
@@ -799,7 +826,7 @@ function criarLinhaDiagnostico(item) {
   row.innerHTML = `
     <div style="flex:1;min-width:0">
       <div class="item-name">${esc(item.tipo_peca)} — O.S ${esc(item.os)}</div>
-      <div class="item-meta">${dataFmt}${item.constatacao ? ' · ' + esc(item.constatacao) : ''}</div>
+      <div class="item-meta">${item.cliente ? esc(item.cliente) + ' · ' : ''}${dataFmt}${item.constatacao ? ' · ' + esc(item.constatacao) : ''}</div>
     </div>
     <div style="display:flex;align-items:center;gap:8px">
       <button class="btn btn-outline btn-sm" onclick="visualizarDiagnostico('${item.id}')">Visualizar</button>
