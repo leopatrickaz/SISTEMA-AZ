@@ -156,7 +156,7 @@
       </div>
 
       <div class="form-field" style="margin-top:16px">
-        <label class="form-label">Fotos (até 2)</label>
+        <label class="form-label">Fotos (até 4)</label>
         <input type="file" id="dgFotos" accept="image/*" multiple onchange="onFotosSelecionadas(this)"
                style="font-size:12px;width:100%;box-sizing:border-box" />
         <div id="dgFotosRestantes" style="font-size:11px;color:var(--muted);margin-top:4px"></div>
@@ -207,7 +207,7 @@ if (mobile) mobile.innerHTML = document.getElementById('sidebarModulosList').inn
 
 const BUCKET = 'diagnosticos';
 const LOGO_URL = '/assets/logos/az-remanufaturados.png';
-const MAX_FOTOS = 2;
+const MAX_FOTOS = 4;
 
 
 // ═══════════════════════════════════════════════════════════
@@ -581,8 +581,10 @@ function renderPreviewFotos() {
         'display:flex;align-items:center;justify-content:center">✕</button>';
     box.appendChild(el);
   });
+  const restantes = MAX_FOTOS - _fotos.length;
   document.getElementById('dgFotosRestantes').textContent =
-    _fotos.length >= MAX_FOTOS ? 'Limite de 2 fotos atingido' : (_fotos.length ? 'Pode adicionar mais 1 foto' : '');
+    restantes <= 0 ? 'Limite de ' + MAX_FOTOS + ' fotos atingido'
+    : (_fotos.length ? 'Pode adicionar mais ' + restantes + (restantes > 1 ? ' fotos' : ' foto') : '');
 }
 
 
@@ -744,8 +746,9 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
     y = secao(y, 'Registro fotográfico');
 
     const gap = 5;
-    let cel = (UTIL - gap) / 2;
-    const disp = y - 32;                      // folga até o rodapé
+    let cel = (UTIL - gap) / 2;               // sempre duas colunas de largura
+    const linhas = Math.ceil(fotos.length / 2);
+    const dispLinha = (y - 32 - gap * (linhas - 1)) / linhas;   // folga até o rodapé
 
     const aspectos = fotos.map(f => f.img.naturalWidth / f.img.naturalHeight);
 
@@ -757,17 +760,20 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
     let hCel;
     if (cortar) {
       const prop = aspectos.reduce((a, b) => a + b, 0) / aspectos.length;
-      hCel = Math.min(cel / prop, disp);
+      hCel = Math.min(cel / prop, dispLinha);
       cel = hCel * prop;
     } else {
-      hCel = Math.min(disp, cel * 1.15);
+      hCel = Math.min(dispLinha, cel * 1.15);
     }
 
-    const x0 = MARG + (UTIL - (fotos.length * cel + (fotos.length - 1) * gap)) / 2;  // centraliza o par
-
     fotos.forEach((foto, i) => {
-      const x = x0 + i * (cel + gap);
-      const topoCaixa = Y(y);                 // y é o topo da caixa, hCel desce a partir dele
+      const linha = Math.floor(i / 2);
+      const coluna = i % 2;
+      // Quantas fotos nesta linha — a última pode ter só uma, que fica centralizada.
+      const nestaLinha = Math.min(2, fotos.length - linha * 2);
+      const larguraLinha = nestaLinha * cel + (nestaLinha - 1) * gap;
+      const x = MARG + (UTIL - larguraLinha) / 2 + coluna * (cel + gap);
+      const topoCaixa = Y(y - linha * (hCel + gap));   // o topo da caixa desce a cada linha
 
       if (cortar) {
         doc.addImage(recortarCentro(foto.img, cel / hCel), 'JPEG', x, topoCaixa, cel, hCel);
