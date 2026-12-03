@@ -50,7 +50,7 @@ auto-refresh (alerta sonoro + monitoramento em segundo plano) e não usa
 ## Estado dos módulos
 
 - **Ativos com dados (Supabase + sync):** `vendas`, `orcamentos`,
-  `solicitacoes-orcamento`, `tabela-precos`.
+  `solicitacoes-orcamento`, `tabela-precos`, `diagnosticos`.
 - **Placeholders "em breve" (sem dados ainda):** `clientes`, `estoque`,
   `financeiro`, `garantias`, `relatorios`. Já incluem `sync.js`; ao serem
   implementados de verdade, seguir a convenção acima.

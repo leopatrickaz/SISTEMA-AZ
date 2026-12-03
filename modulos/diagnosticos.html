@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="light" />
+  <title>Diagnósticos — AZ Remanufaturados</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<div class="loading-overlay" id="az-loading"><div class="spinner"></div> Carregando...</div>
+
+<div class="app" id="mainApp">
+
+  <!-- SIDEBAR DESKTOP -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon has-logo"><img data-brand-logo-img alt="" /></div>
+      <div class="logo-text">
+        <div class="logo-title" data-brand-curto>AZ</div>
+        <div class="logo-sub" data-brand-sub>Remanufaturados</div>
+      </div>
+    </div>
+    <div id="sidebarModulosList"></div>
+    <div class="sidebar-footer">
+      <button class="logout-btn" onclick="trocarEmpresa()" style="margin-bottom:6px;color:#ef4444">⇄ Trocar empresa</button>
+      <button class="logout-btn" onclick="AZ_AUTH.logout()">→ Sair</button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- TOPBAR MOBILE -->
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:10px">
+        <button onclick="openModulesSidebar()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:4px;line-height:1">☰</button>
+        <span style="font-weight:700;font-size:14px" data-brand-nome>AZ Remanufaturados</span>
+      </div>
+      <button onclick="goHome()" style="background:rgba(255,255,255,0.15);border:none;color:#fff;font-size:12px;cursor:pointer;padding:6px 12px;border-radius:8px;font-weight:500">⌂ Menu</button>
+    </div>
+
+    <!-- SIDEBAR MOBILE DESLIZANTE -->
+    <div id="modulesSidebar" style="display:none;position:fixed;inset:0;z-index:500">
+      <div onclick="closeModulesSidebar()" style="position:absolute;inset:0;background:rgba(0,0,0,0.45)"></div>
+      <div style="position:absolute;left:0;top:0;bottom:0;width:280px;background:#1c1c1e;display:flex;flex-direction:column;box-shadow:4px 0 20px rgba(0,0,0,0.3)">
+        <div style="padding:20px;border-bottom:1px solid rgba(255,255,255,0.1)">
+          <div style="color:#fff;font-weight:700;font-size:15px"><span data-brand-icon>⚙</span> <span data-brand-nome>AZ Remanufaturados</span></div>
+          <div style="color:rgba(255,255,255,0.5);font-size:11px;margin-top:2px">Módulos do sistema</div>
+        </div>
+        <div style="padding:12px;flex:1;overflow-y:auto" id="sidebarModulosListMobile"></div>
+        <div style="padding:16px;border-top:1px solid rgba(255,255,255,0.1)">
+          <button onclick="goHome()" style="width:100%;background:rgba(255,255,255,0.08);border:none;color:rgba(255,255,255,0.7);padding:10px;border-radius:8px;cursor:pointer;font-size:13px;text-align:left;margin-bottom:6px">⌂ Tela inicial</button>
+          <button onclick="trocarEmpresa()" style="width:100%;background:none;border:none;color:rgba(255,255,255,0.5);padding:10px;border-radius:8px;cursor:pointer;font-size:13px;text-align:left">⇄ Trocar empresa</button>
+          <button onclick="AZ_AUTH.logout()" style="width:100%;background:none;border:none;color:rgba(255,255,255,0.5);padding:10px;border-radius:8px;cursor:pointer;font-size:13px;text-align:left">→ Sair</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONTEÚDO -->
+    <div class="content">
+
+      <div class="page active">
+
+        <div class="page-header">
+          <div class="page-title" style="display:flex;align-items:center;gap:10px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="13" height="18" rx="2"/><line x1="8" y1="8" x2="13" y2="8"/><line x1="8" y1="12" x2="11" y2="12"/><circle cx="16.5" cy="16.5" r="3.2"/><line x1="18.9" y1="18.9" x2="21.5" y2="21.5"/></svg> Diagnósticos</div>
+          <div class="page-sub">Gere laudos de diagnóstico de peças em PDF</div>
+        </div>
+
+        <button class="btn btn-primary btn-lg" style="margin-bottom:24px" onclick="openDiagnosticoModal()">Gerar Diagnóstico</button>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Diagnósticos gerados</span>
+            <input id="buscaOs" placeholder="Buscar por O.S..." oninput="renderHistorico()"
+                   style="height:32px;font-size:12px;border:1px solid #e2e5ec;border-radius:6px;padding:0 10px;max-width:180px;color:#1a1d2e;caret-color:#1a1d2e" />
+          </div>
+          <div class="card-body-p0 divide-y" id="historicoList">
+            <div class="empty-state" id="historicoEmpty">
+              <i>🔎</i>
+              <div style="font-weight:600;margin-bottom:4px">Nenhum diagnóstico gerado ainda</div>
+              <div style="font-size:12px">Os diagnósticos gerados aparecerão aqui</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════
+     MODAL DIAGNÓSTICO
+════════════════════════════════════════════ -->
+<div class="overlay" id="diagnosticoOverlay">
+  <div class="modal" style="max-width:620px;max-height:90vh;overflow-y:auto;width:calc(100vw - 32px)">
+    <div class="modal-header">
+      <span class="modal-title">Novo diagnóstico</span>
+      <button class="modal-close" onclick="closeDiagnosticoModal()">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="form-field">
+          <label class="form-label">Tipo de peça *</label>
+          <select id="dgTipo">
+            <option value="Motor de Partida">Motor de Partida</option>
+            <option value="Alternador">Alternador</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Número da O.S *</label>
+          <input id="dgOs" placeholder="Ex: 3165" />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Data</label>
+        <input type="date" id="dgData" />
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Constatação *</label>
+        <input id="dgConstatacao" placeholder="Ex: Alternador todo queimado" />
+      </div>
+
+      <label class="form-label">Possíveis causas *</label>
+      <div id="dgCausas" style="display:flex;flex-direction:column;gap:6px;margin-bottom:4px"></div>
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:4px;width:100%" onclick="addCausa()">+ Adicionar causa</button>
+
+      <div class="form-field" style="margin-top:16px">
+        <label class="form-label">Fotos (até 2)</label>
+        <input type="file" id="dgFotos" accept="image/*" multiple onchange="onFotosSelecionadas(this)"
+               style="font-size:12px;width:100%;box-sizing:border-box" />
+        <div id="dgFotosPreview" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"></div>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeDiagnosticoModal()">Cancelar</button>
+        <button class="btn btn-primary" onclick="gerarDiagnosticoPDF()">Gerar PDF</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM -->
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <div class="confirm-title" id="confirmTitle"></div>
+    <div class="confirm-desc"  id="confirmDesc"></div>
+    <div class="confirm-actions">
+      <button class="btn btn-outline" onclick="closeConfirm()">Cancelar</button>
+      <button class="btn" style="background:var(--destructive);color:#fff;border-color:var(--destructive)" onclick="executeConfirm()">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="az-toast"></div>
+
+<script src="/shared/config.js"></script>
+<script src="/shared/empresa.js"></script>
+<script src="/shared/db.js"></script>
+<script src="/shared/auth.js"></script>
+<script src="/shared/components.js"></script>
+<script src="/shared/fonts-inter.js"></script>
+<script src="/shared/sync.js"></script>
+<script>
+
+// ── Verificação de autenticação e empresa ────────────────────
+if (!AZ_AUTH.requireAcesso()) { /* requireAcesso já redireciona */ }
+else { applyEmpresaBranding('Diagnósticos'); }
+
+// ── Inicialização ────────────────────────────────────────────
+renderSidebarModulos('diagnosticos');
+const mobile = document.getElementById('sidebarModulosListMobile');
+if (mobile) mobile.innerHTML = document.getElementById('sidebarModulosList').innerHTML;
+
+const BUCKET = 'diagnosticos';
+const LOGO_URL = '/assets/logos/az-remanufaturados.png';
+
+
+// ═══════════════════════════════════════════════════════════
+//  REGRAS DE TEXTO (aplicadas automaticamente antes de gerar)
+// ═══════════════════════════════════════════════════════════
+
+// "partida" -> "motor de partida", sem duplicar quando já está completo.
+// O plural ("excesso de partidas prolongadas") é arranque, não a peça: fica como está.
+function normalizarPeca(texto) {
+  return texto.replace(/(motor\s+de\s+)?\bpartida\b/gi, 'motor de partida');
+}
+
+// "OS" -> "O.S" (só a sigla em maiúsculas; "os" minúsculo é artigo).
+function normalizarOs(texto) {
+  return texto.replace(/\bO\.?S\.?\b/g, 'O.S');
+}
+
+// Primeira letra maiúscula e ponto final.
+function frasear(texto) {
+  const t = texto.trim();
+  if (!t) return '';
+  const comMaiuscula = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(comMaiuscula) ? comMaiuscula : comMaiuscula + '.';
+}
+
+// Aplica todas as regras de uma vez (constatação e causas).
+function aplicarRegras(texto) {
+  return frasear(normalizarOs(normalizarPeca(texto)));
+}
+
+
+// ═══════════════════════════════════════════════════════════
+//  MODAL
+// ═══════════════════════════════════════════════════════════
+
+let _causaCount = 0;
+let _fotos = [];   // { file, dataUrl, img }
+
+function openDiagnosticoModal() {
+  _causaCount = 0;
+  _fotos = [];
+  document.getElementById('dgTipo').value = 'Motor de Partida';
+  document.getElementById('dgOs').value = '';
+  document.getElementById('dgConstatacao').value = '';
+  document.getElementById('dgData').value = today();
+  document.getElementById('dgCausas').innerHTML = '';
+  document.getElementById('dgFotos').value = '';
+  document.getElementById('dgFotosPreview').innerHTML = '';
+  addCausa();
+  document.getElementById('diagnosticoOverlay').classList.add('open');
+}
+
+function closeDiagnosticoModal() {
+  document.getElementById('diagnosticoOverlay').classList.remove('open');
+}
+
+function addCausa(valor) {
+  const id = ++_causaCount;
+  const row = document.createElement('div');
+  row.id = 'dg-causa-row-' + id;
+  row.style.cssText = 'display:grid;grid-template-columns:1fr 32px;gap:4px';
+  row.innerHTML =
+    '<input placeholder="Ex: Comutador grudando" id="dg-causa-' + id + '" ' +
+      'style="height:32px;font-size:12px;border:1px solid #e2e5ec;border-radius:6px;padding:0 8px;width:100%;box-sizing:border-box;color:#1a1d2e;caret-color:#1a1d2e" />' +
+    '<button type="button" onclick="removeCausa(' + id + ')" ' +
+      'style="width:28px;height:28px;background:none;border:1px solid #fee2e2;border-radius:6px;color:#ef4444;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center">✕</button>';
+  document.getElementById('dgCausas').appendChild(row);
+  if (valor) document.getElementById('dg-causa-' + id).value = valor;
+}
+
+function removeCausa(id) {
+  const campos = document.querySelectorAll('#dgCausas > div');
+  if (campos.length <= 1) { showToast('É necessária pelo menos uma causa', 'error'); return; }
+  const el = document.getElementById('dg-causa-row-' + id);
+  if (el) el.remove();
+}
+
+function onFotosSelecionadas(input) {
+  const arquivos = Array.from(input.files || []).slice(0, 2);
+  if ((input.files || []).length > 2) showToast('Por enquanto são aceitas no máximo 2 fotos', 'error');
+  _fotos = [];
+  document.getElementById('dgFotosPreview').innerHTML = '';
+
+  arquivos.forEach(file => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        _fotos.push({ file, dataUrl: e.target.result, img });
+        renderPreviewFotos();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderPreviewFotos() {
+  const box = document.getElementById('dgFotosPreview');
+  box.innerHTML = '';
+  _fotos.forEach(f => {
+    const el = document.createElement('div');
+    el.style.cssText = 'width:96px;height:96px;border:1px solid #e2e5ec;border-radius:8px;overflow:hidden;background:#f7f4f1;display:flex;align-items:center;justify-content:center';
+    el.innerHTML = '<img src="' + f.dataUrl + '" style="max-width:100%;max-height:100%;display:block" />';
+    box.appendChild(el);
+  });
+}
+
+
+// ═══════════════════════════════════════════════════════════
+//  GERAÇÃO DO PDF
+//  Porte fiel do layout de referência (ReportLab): as contas de
+//  posição seguem medindo a partir da BASE da página, como no
+//  original, e Y() converte para o eixo do jsPDF (topo) na hora
+//  de desenhar.
+// ═══════════════════════════════════════════════════════════
+
+const LARG = 210, ALT = 297;          // A4 retrato em mm
+const PT   = 25.4 / 72;               // 1 ponto tipográfico em mm
+const MARG = 20;
+const UTIL = LARG - 2 * MARG;         // 170 mm
+
+const BORDO = '#8B1414';
+const INK   = '#191512';
+const INK2  = '#3C352F';
+const MUTED = '#6F665E';
+const LINE  = '#E7E0D9';
+const FUNDO = '#F7F4F1';
+
+const Y = v => ALT - v;               // base da página -> eixo do jsPDF
+
+function carregarImagem(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Falha ao carregar imagem: ' + src));
+    img.src = src;
+  });
+}
+
+// Corte central para a proporção alvo, sem reduzir a resolução.
+function recortarCentro(img, proporcao) {
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  let sx = 0, sy = 0, sw = iw, sh = ih;
+  if (iw / ih > proporcao) {
+    sw = Math.round(ih * proporcao);
+    sx = Math.round((iw - sw) / 2);
+  } else {
+    sh = Math.round(iw / proporcao);
+    sy = Math.round((ih - sh) / 2);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = sw; canvas.height = sh;
+  canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  return canvas.toDataURL('image/jpeg', 0.95);
+}
+
+// JPEG na resolução original (mantém a nitidez e evita PDF gigante).
+function comoJpeg(img) {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);   // JPEG não tem transparência
+  ctx.drawImage(img, 0, 0);
+  return canvas.toDataURL('image/jpeg', 0.95);
+}
+
+async function montarPdf({ tipo, os, data, constatacao, causas, fotos }) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  azRegistrarFontesInter(doc);
+  doc.setProperties({ title: 'Diagnóstico - ' + tipo + ' O.S ' + os });
+
+  // ── Cabeçalho ──────────────────────────────────────────────
+  const topo = ALT - 20;
+  const altLogo = 17;
+  const logo = await carregarImagem(LOGO_URL);
+  const largLogo = altLogo * (logo.naturalWidth / logo.naturalHeight);
+  doc.addImage(logo, 'PNG', MARG, Y(topo), largLogo, altLogo);
+
+  doc.setTextColor(MUTED);
+  doc.setFont('Inter'); doc.setFontSize(8.5);
+  doc.text('Motores de partida e alternadores', LARG - MARG, Y(topo - 7),   { align: 'right' });
+  doc.text('Linha pesada',                      LARG - MARG, Y(topo - 11.5), { align: 'right' });
+
+  let y = topo - altLogo - 8;
+  doc.setDrawColor(BORDO);
+  doc.setLineWidth(2 * PT);
+  doc.line(MARG, Y(y), LARG - MARG, Y(y));
+
+  // ── Título ─────────────────────────────────────────────────
+  y -= 16;
+  doc.setTextColor(INK);
+  doc.setFont('InterXB'); doc.setFontSize(20);
+  doc.text('Diagnóstico', MARG, Y(y));
+
+  y -= 8;
+  doc.setTextColor(BORDO);
+  doc.setFont('InterSB'); doc.setFontSize(12.5);
+  doc.text(tipo + ' - O.S ' + os, MARG, Y(y));
+
+  doc.setTextColor(MUTED);
+  doc.setFont('Inter'); doc.setFontSize(9);
+  doc.text(data, LARG - MARG, Y(y), { align: 'right' });
+
+  // Rótulo de seção + linha fina; devolve o y do conteúdo
+  function secao(yAtual, rotulo) {
+    doc.setTextColor(MUTED);
+    doc.setFont('InterB'); doc.setFontSize(8.5);
+    doc.text(rotulo.toUpperCase(), MARG, Y(yAtual));
+    doc.setDrawColor(LINE);
+    doc.setLineWidth(0.7 * PT);
+    doc.line(MARG, Y(yAtual - 3), LARG - MARG, Y(yAtual - 3));
+    return yAtual - 11;
+  }
+
+  // ── Constatação ────────────────────────────────────────────
+  y -= 18;
+  y = secao(y, 'Constatação');
+
+  doc.setFillColor(FUNDO);
+  doc.roundedRect(MARG, Y(y - 5 + 13), UTIL, 13, 2, 2, 'F');
+  doc.setTextColor(INK);
+  doc.setFont('InterSB'); doc.setFontSize(12.5);
+  doc.text(constatacao, MARG + 6, Y(y + 0.5));
+
+  // ── Possíveis causas ───────────────────────────────────────
+  y -= 14;
+  y = secao(y, 'Possíveis causas');
+
+  causas.forEach((causa, i) => {
+    doc.setTextColor(BORDO);
+    doc.setFont('InterB'); doc.setFontSize(10.5);
+    doc.text(String(i + 1).padStart(2, '0'), MARG, Y(y));
+
+    doc.setTextColor(INK2);
+    doc.setFont('Inter'); doc.setFontSize(11.5);
+    const linhas = doc.splitTextToSize(causa, UTIL - 12);
+    linhas.forEach(linha => {
+      doc.text(linha, MARG + 12, Y(y));
+      y -= 5.8;
+    });
+
+    y -= 7;
+  });
+
+  // ── Registro fotográfico ───────────────────────────────────
+  if (fotos.length) {
+    y -= 4;
+    y = secao(y, 'Registro fotográfico');
+
+    const gap = 5;
+    let cel = (UTIL - gap) / 2;
+    const disp = y - 32;                      // folga até o rodapé
+
+    const aspectos = fotos.map(f => f.img.naturalWidth / f.img.naturalHeight);
+
+    // Fotos de orientações parecidas: corta para preencher a caixa.
+    // Orientações diferentes (uma deitada, outra em pé): encaixa inteira,
+    // com fundo, para não cortar peça nenhuma.
+    const cortar = Math.max(...aspectos) / Math.min(...aspectos) <= 1.25;
+
+    let hCel;
+    if (cortar) {
+      const prop = aspectos.reduce((a, b) => a + b, 0) / aspectos.length;
+      hCel = Math.min(cel / prop, disp);
+      cel = hCel * prop;
+    } else {
+      hCel = Math.min(disp, cel * 1.15);
+    }
+
+    const x0 = MARG + (UTIL - (fotos.length * cel + (fotos.length - 1) * gap)) / 2;  // centraliza o par
+
+    fotos.forEach((foto, i) => {
+      const x = x0 + i * (cel + gap);
+      const topoCaixa = Y(y);                 // y é o topo da caixa, hCel desce a partir dele
+
+      if (cortar) {
+        doc.addImage(recortarCentro(foto.img, cel / hCel), 'JPEG', x, topoCaixa, cel, hCel);
+      } else {
+        doc.setFillColor(FUNDO);
+        doc.rect(x, topoCaixa, cel, hCel, 'F');
+        const iw = foto.img.naturalWidth, ih = foto.img.naturalHeight;
+        const esc = Math.min(cel / iw, hCel / ih);
+        const w = iw * esc, h = ih * esc;
+        doc.addImage(comoJpeg(foto.img), 'JPEG', x + (cel - w) / 2, topoCaixa + (hCel - h) / 2, w, h);
+      }
+
+      doc.setDrawColor(LINE);
+      doc.setLineWidth(0.7 * PT);
+      doc.rect(x, topoCaixa, cel, hCel, 'S');
+    });
+  }
+
+  // ── Rodapé ─────────────────────────────────────────────────
+  doc.setDrawColor(BORDO);
+  doc.setLineWidth(1.5 * PT);
+  doc.line(MARG, Y(24), LARG - MARG, Y(24));
+
+  doc.setTextColor(MUTED);
+  doc.setFont('Inter'); doc.setFontSize(8.5);
+  doc.text('Rua Iapó, 782 - Rebouças - Curitiba/PR   |   WhatsApp (41) 98414-4940', MARG, Y(18));
+  doc.text('az@azremanufaturados.com.br   |   azremanufaturados.com.br   |   @azremanufaturados', MARG, Y(13));
+
+  return doc;
+}
+
+async function gerarDiagnosticoPDF() {
+  const tipo = document.getElementById('dgTipo').value;
+  const osBruto = document.getElementById('dgOs').value.trim();
+  const dataIso = document.getElementById('dgData').value;
+  const constatacaoBruta = document.getElementById('dgConstatacao').value.trim();
+
+  if (!osBruto)            { showToast('Informe o número da O.S', 'error'); return; }
+  if (!constatacaoBruta)   { showToast('Informe a constatação', 'error'); return; }
+
+  const causas = [];
+  document.querySelectorAll('#dgCausas input').forEach(inp => {
+    const v = inp.value.trim();
+    if (v) causas.push(aplicarRegras(v));
+  });
+  if (!causas.length) { showToast('Informe pelo menos uma possível causa', 'error'); return; }
+
+  const os = normalizarOs(osBruto).replace(/^O\.S\s*/, '');
+  const constatacao = aplicarRegras(constatacaoBruta);
+  const data = fmtDate(dataIso || today());
+
+  showLoading(true);
+  try {
+    const doc = await montarPdf({ tipo, os, data, constatacao, causas, fotos: _fotos });
+    const nomeArquivo = 'Diagnóstico - ' + tipo + ' O.S ' + os + '.pdf';
+    const pdfBlob = doc.output('blob');
+
+    await salvarNoHistorico({ tipo, os, dataIso: dataIso || today(), constatacao, causas, pdfBlob, nomeArquivo });
+
+    baixarArquivo(pdfBlob, nomeArquivo);
+    closeDiagnosticoModal();
+    showToast('Diagnóstico gerado com sucesso!');
+  } catch (e) {
+    showToast('Erro ao gerar PDF: ' + e.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// Download (ou compartilhamento no iOS, que bloqueia blob URL)
+async function baixarArquivo(blob, nome) {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  if (isIOS && navigator.share) {
+    const file = new File([blob], nome, { type: blob.type || 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: nome });
+      return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 100);
+}
+
+
+// ═══════════════════════════════════════════════════════════
+//  PERSISTÊNCIA (Supabase: tabela + Storage)
+// ═══════════════════════════════════════════════════════════
+
+let _diagnosticos = [];   // cache em memória, mais recentes primeiro
+
+// Pasta do diagnóstico no bucket, separada por empresa e por O.S.
+function pastaDoDiagnostico(os, id) {
+  const prefixo = AZ_DB.tbl('').replace(/_$/, '');   // 'az' ou 'azp'
+  return AZ_DB.storage.caminho(prefixo, 'O.S ' + os, id);
+}
+
+async function salvarNoHistorico({ tipo, os, dataIso, constatacao, causas, pdfBlob, nomeArquivo }) {
+  const id = (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : 'dg_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+  const pasta = pastaDoDiagnostico(os, id);
+
+  let fotosUrls = [];
+  let pdfUrl = null;
+  try {
+    fotosUrls = await Promise.all(_fotos.map((f, i) => {
+      const ext = (f.file.name.split('.').pop() || 'jpg').toLowerCase();
+      return AZ_DB.storage.upload(BUCKET, pasta + '/foto-' + (i + 1) + '.' + ext, f.file);
+    }));
+    pdfUrl = await AZ_DB.storage.upload(BUCKET, pasta + '/' + encodeURIComponent(nomeArquivo), pdfBlob, 'application/pdf');
+  } catch (e) {
+    showToast('PDF gerado, mas houve erro ao enviar os arquivos: ' + e.message, 'error');
+  }
+
+  try {
+    await AZ_DB.insert(AZ_DB.tbl('diagnosticos'), {
+      id,
+      tipo_peca: tipo,
+      os,
+      constatacao,
+      causas,
+      fotos: fotosUrls,
+      data: dataIso,
+      pdf_url: pdfUrl,
+      nome_arquivo: nomeArquivo
+    });
+    await carregarDiagnosticos();
+  } catch (e) {
+    showToast('PDF gerado, mas houve erro ao salvar no histórico: ' + e.message, 'error');
+  }
+}
+
+async function carregarDiagnosticos() {
+  try {
+    const lista = await AZ_DB.get(AZ_DB.tbl('diagnosticos'),
+      '?select=id,tipo_peca,os,constatacao,causas,fotos,data,pdf_url,nome_arquivo,criado_em&order=criado_em.desc.nullslast');
+    _diagnosticos = lista || [];
+  } catch (e) {
+    console.error('Erro ao carregar diagnósticos:', e);
+  }
+  renderHistorico();
+}
+
+function criarLinhaDiagnostico(item) {
+  const row = document.createElement('div');
+  row.className = 'item-row dg-hist-item';
+  const dataFmt = item.data ? fmtDate(item.data) : '';
+  row.innerHTML = `
+    <div style="flex:1;min-width:0">
+      <div class="item-name">${esc(item.tipo_peca)} — O.S ${esc(item.os)}</div>
+      <div class="item-meta">${dataFmt}${item.constatacao ? ' · ' + esc(item.constatacao) : ''}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <button class="btn btn-outline btn-sm" onclick="visualizarDiagnostico('${item.id}')">Visualizar</button>
+      <button class="btn btn-outline btn-sm" onclick="baixarDiagnostico('${item.id}')">↓ Baixar</button>
+      <button class="btn btn-danger-ghost btn-sm btn-icon" style="color:#1a1d2e" onclick="openConfirm('Excluir diagnóstico?','Esta ação não pode ser desfeita.',()=>{excluirDiagnostico('${item.id}')})">✕</button>
+    </div>`;
+  return row;
+}
+
+function renderHistorico() {
+  const container = document.getElementById('historicoList');
+  const empty = document.getElementById('historicoEmpty');
+  container.querySelectorAll('.dg-hist-item').forEach(el => el.remove());
+
+  const busca = (document.getElementById('buscaOs').value || '').trim().toLowerCase();
+  const lista = busca
+    ? _diagnosticos.filter(d => String(d.os || '').toLowerCase().includes(busca))
+    : _diagnosticos;
+
+  if (!lista.length) {
+    empty.style.display = '';
+    empty.querySelector('div').textContent = busca
+      ? 'Nenhum diagnóstico encontrado para essa O.S'
+      : 'Nenhum diagnóstico gerado ainda';
+    return;
+  }
+  empty.style.display = 'none';
+  lista.forEach(item => container.appendChild(criarLinhaDiagnostico(item)));
+}
+
+function visualizarDiagnostico(id) {
+  const item = _diagnosticos.find(d => d.id === id);
+  if (!item || !item.pdf_url) { showToast('PDF não encontrado', 'error'); return; }
+  window.open(item.pdf_url, '_blank');
+}
+
+async function baixarDiagnostico(id) {
+  const item = _diagnosticos.find(d => d.id === id);
+  if (!item || !item.pdf_url) { showToast('PDF não encontrado', 'error'); return; }
+  showLoading(true);
+  try {
+    const res = await fetch(item.pdf_url);
+    if (!res.ok) throw new Error('arquivo indisponível');
+    await baixarArquivo(await res.blob(), item.nome_arquivo || 'Diagnóstico.pdf');
+  } catch (e) {
+    showToast('Erro ao baixar: ' + e.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+async function excluirDiagnostico(id) {
+  const item = _diagnosticos.find(d => d.id === id);
+  try {
+    if (item) {
+      const pasta = pastaDoDiagnostico(item.os, item.id);
+      const arquivos = (item.fotos || []).concat(item.pdf_url ? [item.pdf_url] : []);
+      await Promise.all(arquivos.map(url => {
+        const nome = url.split('/').pop();
+        return AZ_DB.storage.remove(BUCKET, pasta + '/' + nome).catch(() => {});
+      }));
+    }
+    await AZ_DB.remove(AZ_DB.tbl('diagnosticos'), id);
+    _diagnosticos = _diagnosticos.filter(d => d.id !== id);
+    renderHistorico();
+  } catch (e) {
+    showToast('Erro ao excluir: ' + e.message, 'error');
+  }
+}
+
+// Inicializar histórico
+carregarDiagnosticos();
+
+// Sincronização automática entre dispositivos (mecanismo em /shared/sync.js)
+window.azReload = carregarDiagnosticos;
+
+document.querySelectorAll('.overlay').forEach(o => {
+  o.addEventListener('click', function(e) {
+    if (e.target === this) this.classList.remove('open');
+  });
+});
+
+</script>
+
+</body>
+</html>

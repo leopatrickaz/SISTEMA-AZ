@@ -47,6 +47,45 @@ const AZ_DB = {
   async get(table, queryString = '')            { return this.query(table, queryString, 'GET'); },
   async insert(table, body)                     { return this.query(table, '', 'POST', body); },
   async update(table, id, body)                 { return this.query(table, `?id=eq.${id}`, 'PATCH', body); },
-  async remove(table, id)                       { return this.query(table, `?id=eq.${id}`, 'DELETE'); }
+  async remove(table, id)                       { return this.query(table, `?id=eq.${id}`, 'DELETE'); },
+
+  // Arquivos no Supabase Storage (fotos, PDFs gerados etc.)
+  storage: {
+    _base() { return `${AZ_CONFIG.supabase.url}/storage/v1`; },
+
+    _headers(extra) {
+      const { key } = AZ_CONFIG.supabase;
+      return Object.assign({ apikey: key, Authorization: `Bearer ${key}` }, extra || {});
+    },
+
+    // Monta o caminho escapando cada segmento (nomes podem ter espaço, acento...)
+    caminho(...partes) {
+      return partes.filter(Boolean).map(p => encodeURIComponent(p)).join('/');
+    },
+
+    publicUrl(bucket, caminho) { return `${this._base()}/object/public/${bucket}/${caminho}`; },
+
+    // Envia um Blob/File e devolve a URL pública do arquivo
+    async upload(bucket, caminho, blob, contentType) {
+      const res = await fetch(`${this._base()}/object/${bucket}/${caminho}`, {
+        method: 'POST',
+        headers: this._headers({
+          'Content-Type': contentType || blob.type || 'application/octet-stream',
+          'x-upsert': 'true'
+        }),
+        body: blob
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return this.publicUrl(bucket, caminho);
+    },
+
+    async remove(bucket, caminho) {
+      const res = await fetch(`${this._base()}/object/${bucket}/${caminho}`, {
+        method: 'DELETE',
+        headers: this._headers()
+      });
+      if (!res.ok && res.status !== 404) throw new Error(await res.text());
+    }
+  }
 
 };

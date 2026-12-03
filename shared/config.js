@@ -40,6 +40,15 @@ const AZ_CONFIG = {
       ativo: true
     },
     {
+      id: 'diagnosticos',
+      nome: 'Diagnósticos',
+      descricao: 'Gerar diagnóstico de peça em PDF',
+      icone: '🔎',
+      cor: '#fee2e2',
+      arquivo: '/modulos/diagnosticos.html',
+      ativo: true
+    },
+    {
       id: 'estoque',
       nome: 'Estoque',
       descricao: 'Controle de estoque e peças',
