@@ -58,9 +58,17 @@ const AZ_DB = {
       return Object.assign({ apikey: key, Authorization: `Bearer ${key}` }, extra || {});
     },
 
-    // Monta o caminho escapando cada segmento (nomes podem ter espaço, acento...)
+    // Monta o caminho do arquivo no bucket. O Storage recusa acento na chave
+    // (erro InvalidKey), então aqui eles são removidos — o nome bonito, com
+    // acento, continua valendo no download (vai salvo no banco).
     caminho(...partes) {
-      return partes.filter(Boolean).map(p => encodeURIComponent(p)).join('/');
+      return partes.filter(Boolean).map(parte => {
+        const limpo = String(parte)
+          .normalize('NFD').replace(/[̀-ͯ]/g, '')   // tira acentos
+          .replace(/[^A-Za-z0-9 ._()-]/g, '-')                // só o que o Storage aceita
+          .trim();
+        return encodeURIComponent(limpo);
+      }).join('/');
     },
 
     publicUrl(bucket, caminho) { return `${this._base()}/object/public/${bucket}/${caminho}`; },

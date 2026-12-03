@@ -575,9 +575,9 @@ async function salvarNoHistorico({ tipo, os, dataIso, constatacao, causas, pdfBl
   try {
     fotosUrls = await Promise.all(_fotos.map((f, i) => {
       const ext = (f.file.name.split('.').pop() || 'jpg').toLowerCase();
-      return AZ_DB.storage.upload(BUCKET, pasta + '/foto-' + (i + 1) + '.' + ext, f.file);
+      return AZ_DB.storage.upload(BUCKET, pasta + '/' + AZ_DB.storage.caminho('foto-' + (i + 1) + '.' + ext), f.file);
     }));
-    pdfUrl = await AZ_DB.storage.upload(BUCKET, pasta + '/' + encodeURIComponent(nomeArquivo), pdfBlob, 'application/pdf');
+    pdfUrl = await AZ_DB.storage.upload(BUCKET, pasta + '/' + AZ_DB.storage.caminho(nomeArquivo), pdfBlob, 'application/pdf');
   } catch (e) {
     showToast('PDF gerado, mas houve erro ao enviar os arquivos: ' + e.message, 'error');
   }
