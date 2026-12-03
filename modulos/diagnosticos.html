@@ -128,13 +128,19 @@
       </div>
 
       <div class="form-field">
-        <label class="form-label">Constatação *</label>
-        <input id="dgConstatacao" placeholder="Ex: Alternador todo queimado" />
+        <label class="form-label">Diagnóstico *</label>
+        <textarea id="dgTexto" rows="7" oninput="atualizarPreview()"
+                  placeholder="Cole aqui o texto com a constatação e as causas.&#10;&#10;Ex:&#10;Alternador todo queimado&#10;Comutador grudando&#10;Excesso de partidas prolongadas&#10;Curto nos chicotes"
+                  style="width:100%;box-sizing:border-box;font-size:13px;border:1px solid #e2e5ec;border-radius:8px;padding:10px;resize:vertical;font-family:inherit;line-height:1.5;color:#1a1d2e;caret-color:#1a1d2e"></textarea>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">
+          A primeira linha é a constatação; as demais são as causas. Erros de digitação e pontuação são corrigidos automaticamente.
+        </div>
       </div>
 
-      <label class="form-label">Possíveis causas *</label>
-      <div id="dgCausas" style="display:flex;flex-direction:column;gap:6px;margin-bottom:4px"></div>
-      <button type="button" class="btn btn-outline btn-sm" style="margin-top:4px;width:100%" onclick="addCausa()">+ Adicionar causa</button>
+      <div id="dgPreview" style="display:none;background:#f7f4f1;border:1px solid #e7e0d9;border-radius:8px;padding:12px 14px;margin-bottom:4px">
+        <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">Como vai sair no PDF</div>
+        <div id="dgPreviewConteudo" style="font-size:12.5px;color:#3c352f;line-height:1.6"></div>
+      </div>
 
       <div class="form-field" style="margin-top:16px">
         <label class="form-label">Fotos (até 2)</label>
@@ -205,7 +211,7 @@ function normalizarOs(texto) {
 
 // Primeira letra maiúscula e ponto final.
 function frasear(texto) {
-  const t = texto.trim();
+  const t = texto.trim().replace(/[\s,;:]+$/, '');
   if (!t) return '';
   const comMaiuscula = t.charAt(0).toUpperCase() + t.slice(1);
   return /[.!?]$/.test(comMaiuscula) ? comMaiuscula : comMaiuscula + '.';
@@ -213,7 +219,211 @@ function frasear(texto) {
 
 // Aplica todas as regras de uma vez (constatação e causas).
 function aplicarRegras(texto) {
-  return frasear(normalizarOs(normalizarPeca(texto)));
+  return frasear(normalizarOs(normalizarPeca(corrigirOrtografia(pontuar(texto)))));
+}
+
+
+// ═══════════════════════════════════════════════════════════
+//  CORREÇÃO AUTOMÁTICA DO TEXTO COLADO
+// ═══════════════════════════════════════════════════════════
+
+// Trocas diretas: escrito errado -> escrito certo.
+const TROCAS = {
+  'oque': 'o que', 'pq': 'porque', 'pqe': 'porque', 'tbm': 'também', 'tb': 'também',
+  'vc': 'você', 'qnd': 'quando', 'qdo': 'quando', 'dps': 'depois', 'msm': 'mesmo',
+  'concerteza': 'com certeza', 'derepente': 'de repente', 'apartir': 'a partir',
+  'atravez': 'através', 'excessao': 'exceção', 'excessão': 'exceção',
+  'previlegio': 'privilégio', 'menas': 'menos', 'seje': 'seja', 'fazenu': 'fazendo',
+  'asvezes': 'às vezes', 'porisso': 'por isso', 'anteriormante': 'anteriormente'
+};
+
+// Palavras certas do dia a dia da oficina e do texto corrido. Servem de
+// referência tanto para repor acento quanto para consertar digitação.
+const VOCABULARIO = (
+  'alternador alternadores motor motores partida partidas comutador induzido escova escovas ' +
+  'bendix solenoide relé regulador retificador diodo diodos estator rotor bobina bobinas ' +
+  'chicote chicotes rolamento rolamentos mancal polia eixo carcaça bucha buchas pinhão ' +
+  'cremalheira bateria corrente tensão curto circuito queimado queimada queimados desgaste ' +
+  'desgastado desgastada oxidado oxidada oxidação travado travada travamento folga ruído ' +
+  'aquecimento superaquecimento isolamento enrolamento enrolamentos terminal terminais cabo ' +
+  'cabos parafuso parafusos rosca limpeza manutenção defeito falha uso indevido externa externo ' +
+  'prolongada prolongadas prolongado excesso grudando grudado peça peças cliente veículo ' +
+  'serviço revisão teste bancada acoplamento automático sujeira infiltração água óleo ' +
+  // Sem palavras cuja forma sem acento também é palavra ("nos/nós", "esta/está",
+  // "so/só", "media/média"): repor o acento nelas estragaria o texto certo.
+  'não são estão também você já além através após três número série ' +
+  'período possível impossível possíveis provável prováveis visível nível fácil difícil último ' +
+  'próximo mínimo máximo diagnóstico constatação causa causas consequência ' +
+  'condição condições situação utilização instalação substituição verificação identificado ' +
+  'constatado apresentou apresenta apresentava realizado realizada encontrado encontrada ' +
+  'necessário necessária devido durante entre sobre quando porque para pelo pela com sem por ' +
+  'mau uso danificado danificada rompido rompida solto solta frouxo queima'
+).split(' ');
+
+const semAcento = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+// Índice: forma sem acento -> palavra certa (com acento).
+const VOCAB_INDEX = (() => {
+  const idx = {};
+  VOCABULARIO.forEach(p => { if (!(semAcento(p) in idx)) idx[semAcento(p)] = p; });
+  return idx;
+})();
+
+// Distância de edição, limitada: para acima do limite para não gastar à toa.
+function distancia(a, b, limite) {
+  if (Math.abs(a.length - b.length) > limite) return limite + 1;
+  let linha = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let anterior = linha[0];
+    linha[0] = i;
+    let menor = linha[0];
+    for (let j = 1; j <= b.length; j++) {
+      const temp = linha[j];
+      linha[j] = a[i - 1] === b[j - 1]
+        ? anterior
+        : 1 + Math.min(anterior, linha[j], linha[j - 1]);
+      anterior = temp;
+      if (linha[j] < menor) menor = linha[j];
+    }
+    if (menor > limite) return limite + 1;
+  }
+  return linha[b.length];
+}
+
+// Devolve a palavra certa para uma digitada errada, ou null se não houver
+// uma única candidata clara (melhor deixar como está do que trocar errado).
+function sugerir(palavraSemAcento) {
+  const n = palavraSemAcento.length;
+  const limite = n >= 8 ? 2 : (n >= 5 ? 1 : 0);
+  if (!limite) return null;
+  let melhor = null, melhorDist = limite + 1, empate = false;
+  for (const chave in VOCAB_INDEX) {
+    const d = distancia(palavraSemAcento, chave, limite);
+    if (d < melhorDist) { melhorDist = d; melhor = VOCAB_INDEX[chave]; empate = false; }
+    else if (d === melhorDist && VOCAB_INDEX[chave] !== melhor) empate = true;
+  }
+  return (melhor && !empate) ? melhor : null;
+}
+
+// Mantém o formato de origem (Maiúscula inicial / TUDO MAIÚSCULO).
+function manterCaixa(original, corrigida) {
+  if (original === original.toUpperCase() && /[A-ZÀ-Ü]/.test(original)) return corrigida.toUpperCase();
+  if (original[0] === original[0].toUpperCase()) return corrigida.charAt(0).toUpperCase() + corrigida.slice(1);
+  return corrigida;
+}
+
+function corrigirOrtografia(texto) {
+  return texto.replace(/[A-Za-zÀ-ÿ]+/g, palavra => {
+    const minuscula = palavra.toLowerCase();
+
+    if (TROCAS[minuscula]) return manterCaixa(palavra, TROCAS[minuscula]);
+
+    const base = semAcento(minuscula);
+    // Palavra conhecida: repõe o acento se estiver faltando.
+    if (VOCAB_INDEX[base]) {
+      const certa = VOCAB_INDEX[base];
+      return minuscula === certa ? palavra : manterCaixa(palavra, certa);
+    }
+    // Desconhecida: tenta achar a palavra certa mais próxima.
+    const sugestao = sugerir(base);
+    return sugestao ? manterCaixa(palavra, sugestao) : palavra;
+  });
+}
+
+// Espaçamento e pontuação.
+function pontuar(texto) {
+  return texto
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')            // sem espaço antes da pontuação
+    .replace(/\.{2,}/g, '.')
+    .replace(/([!?]){2,}/g, '$1')
+    .replace(/([,;:.!?])(?:\s*[,;:])+/g, '$1')  // junta pontuação repetida
+    .replace(/([,;:])(?=[^\s])/g, '$1 ')        // espaço depois da pontuação
+    .replace(/([.!?])(?=[A-Za-zÀ-ÿ])/g, '$1 ')
+    .trim()
+    // maiúscula no começo de cada frase
+    .replace(/(^|[.!?]\s+)([a-zà-ÿ])/g, (m, antes, letra) => antes + letra.toUpperCase());
+}
+
+
+// ═══════════════════════════════════════════════════════════
+//  SEPARAÇÃO: o que é constatação e o que são causas
+// ═══════════════════════════════════════════════════════════
+
+const RE_MARCADOR = /^\s*(?:\d+\s*[\).\-:º°]?|[-–—•*])\s+/;
+const RE_ROT_CONST = /^\s*(?:constata[çc][ãa]o|constatado|defeito|problema|laudo)\s*:\s*/i;
+const RE_ROT_CAUSA = /^\s*(?:(?:poss[íi]ve(?:is|l)\s+)?causas?|motivos?|origem)\s*:\s*/i;
+
+function interpretarTexto(bruto) {
+  const linhas = String(bruto || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+
+  if (!linhas.length) return { constatacao: '', causas: [] };
+
+  let constatacao = '';
+  const causas = [];
+  let emCausas = false;
+
+  linhas.forEach(linha => {
+    if (RE_ROT_CONST.test(linha)) {
+      const resto = linha.replace(RE_ROT_CONST, '').trim();
+      emCausas = false;
+      if (resto) constatacao = constatacao || resto;
+      return;
+    }
+    if (RE_ROT_CAUSA.test(linha)) {
+      const resto = linha.replace(RE_ROT_CAUSA, '').trim();
+      emCausas = true;
+      if (resto) causas.push(...quebrarCausas(resto));
+      return;
+    }
+    const semMarcador = linha.replace(RE_MARCADOR, '').trim();
+    const eraLista = semMarcador !== linha;
+
+    if (!constatacao && !emCausas && !eraLista) { constatacao = semMarcador; return; }
+    causas.push(...quebrarCausas(semMarcador));
+  });
+
+  // Tudo numa linha só: a primeira frase é a constatação, o resto são causas.
+  if (constatacao && !causas.length) {
+    const frases = constatacao.split(/(?<=[.;!?])\s+/).map(f => f.trim()).filter(Boolean);
+    if (frases.length > 1) {
+      constatacao = frases.shift();
+      causas.push(...frases);
+    }
+  }
+
+  return {
+    constatacao: constatacao ? aplicarRegras(constatacao) : '',
+    causas: causas.map(aplicarRegras).filter(Boolean)
+  };
+}
+
+// Uma linha pode trazer várias causas separadas por ponto e vírgula.
+function quebrarCausas(linha) {
+  return linha.split(/\s*;\s*/).map(p => p.trim()).filter(Boolean);
+}
+
+function atualizarPreview() {
+  const box = document.getElementById('dgPreview');
+  const conteudo = document.getElementById('dgPreviewConteudo');
+  const { constatacao, causas } = interpretarTexto(document.getElementById('dgTexto').value);
+
+  if (!constatacao && !causas.length) { box.style.display = 'none'; return; }
+
+  box.style.display = '';
+  conteudo.innerHTML =
+    '<div style="margin-bottom:' + (causas.length ? '8px' : '0') + '">' +
+      '<span style="color:#8b1414;font-weight:700">Constatação:</span> ' + esc(constatacao || '—') +
+    '</div>' +
+    (causas.length
+      ? '<div><span style="color:#8b1414;font-weight:700">Possíveis causas:</span>' +
+        causas.map((c, i) => '<div style="padding-left:14px">' +
+          String(i + 1).padStart(2, '0') + ' &nbsp;' + esc(c) + '</div>').join('') +
+        '</div>'
+      : '');
 }
 
 
@@ -221,46 +431,22 @@ function aplicarRegras(texto) {
 //  MODAL
 // ═══════════════════════════════════════════════════════════
 
-let _causaCount = 0;
 let _fotos = [];   // { file, dataUrl, img }
 
 function openDiagnosticoModal() {
-  _causaCount = 0;
   _fotos = [];
   document.getElementById('dgTipo').value = 'Motor de Partida';
   document.getElementById('dgOs').value = '';
-  document.getElementById('dgConstatacao').value = '';
+  document.getElementById('dgTexto').value = '';
   document.getElementById('dgData').value = today();
-  document.getElementById('dgCausas').innerHTML = '';
+  document.getElementById('dgPreview').style.display = 'none';
   document.getElementById('dgFotos').value = '';
   document.getElementById('dgFotosPreview').innerHTML = '';
-  addCausa();
   document.getElementById('diagnosticoOverlay').classList.add('open');
 }
 
 function closeDiagnosticoModal() {
   document.getElementById('diagnosticoOverlay').classList.remove('open');
-}
-
-function addCausa(valor) {
-  const id = ++_causaCount;
-  const row = document.createElement('div');
-  row.id = 'dg-causa-row-' + id;
-  row.style.cssText = 'display:grid;grid-template-columns:1fr 32px;gap:4px';
-  row.innerHTML =
-    '<input placeholder="Ex: Comutador grudando" id="dg-causa-' + id + '" ' +
-      'style="height:32px;font-size:12px;border:1px solid #e2e5ec;border-radius:6px;padding:0 8px;width:100%;box-sizing:border-box;color:#1a1d2e;caret-color:#1a1d2e" />' +
-    '<button type="button" onclick="removeCausa(' + id + ')" ' +
-      'style="width:28px;height:28px;background:none;border:1px solid #fee2e2;border-radius:6px;color:#ef4444;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center">✕</button>';
-  document.getElementById('dgCausas').appendChild(row);
-  if (valor) document.getElementById('dg-causa-' + id).value = valor;
-}
-
-function removeCausa(id) {
-  const campos = document.querySelectorAll('#dgCausas > div');
-  if (campos.length <= 1) { showToast('É necessária pelo menos uma causa', 'error'); return; }
-  const el = document.getElementById('dg-causa-row-' + id);
-  if (el) el.remove();
 }
 
 function onFotosSelecionadas(input) {
@@ -415,6 +601,7 @@ async function montarPdf({ tipo, os, data, constatacao, causas, fotos }) {
   doc.text(constatacao, MARG + 6, Y(y + 0.5));
 
   // ── Possíveis causas ───────────────────────────────────────
+  if (causas.length) {
   y -= 14;
   y = secao(y, 'Possíveis causas');
 
@@ -433,6 +620,7 @@ async function montarPdf({ tipo, os, data, constatacao, causas, fotos }) {
 
     y -= 7;
   });
+  }
 
   // ── Registro fotográfico ───────────────────────────────────
   if (fotos.length) {
@@ -499,20 +687,13 @@ async function gerarDiagnosticoPDF() {
   const tipo = document.getElementById('dgTipo').value;
   const osBruto = document.getElementById('dgOs').value.trim();
   const dataIso = document.getElementById('dgData').value;
-  const constatacaoBruta = document.getElementById('dgConstatacao').value.trim();
 
-  if (!osBruto)            { showToast('Informe o número da O.S', 'error'); return; }
-  if (!constatacaoBruta)   { showToast('Informe a constatação', 'error'); return; }
+  if (!osBruto) { showToast('Informe o número da O.S', 'error'); return; }
 
-  const causas = [];
-  document.querySelectorAll('#dgCausas input').forEach(inp => {
-    const v = inp.value.trim();
-    if (v) causas.push(aplicarRegras(v));
-  });
-  if (!causas.length) { showToast('Informe pelo menos uma possível causa', 'error'); return; }
+  const { constatacao, causas } = interpretarTexto(document.getElementById('dgTexto').value);
+  if (!constatacao) { showToast('Cole o texto do diagnóstico', 'error'); return; }
 
   const os = normalizarOs(osBruto).replace(/^O\.S\s*/, '');
-  const constatacao = aplicarRegras(constatacaoBruta);
   const data = fmtDate(dataIso || today());
 
   showLoading(true);
