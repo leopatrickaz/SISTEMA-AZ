@@ -77,7 +77,7 @@
         <div class="card">
           <div class="card-header">
             <span class="card-title">Diagnósticos gerados</span>
-            <input id="buscaOs" placeholder="Buscar por O.S..." oninput="renderHistorico()"
+            <input id="buscaOs" placeholder="Buscar por O.S ou código..." oninput="renderHistorico()"
                    style="height:32px;font-size:12px;border:1px solid #e2e5ec;border-radius:6px;padding:0 10px;max-width:180px;color:#1a1d2e;caret-color:#1a1d2e" />
           </div>
           <div class="card-body-p0 divide-y" id="historicoList">
@@ -122,8 +122,16 @@
           </select>
         </div>
         <div class="form-field">
-          <label class="form-label">Número da O.S *</label>
+          <label class="form-label">Número da O.S</label>
           <input id="dgOs" placeholder="Ex: 3165" oninput="validarFormulario()" />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Código</label>
+        <input id="dgCodigo" placeholder="Ex: AB-1234 ou referência do cliente" oninput="validarFormulario()" />
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">
+          Preencha a O.S ou o código — pelo menos um dos dois.
         </div>
       </div>
 
@@ -377,6 +385,15 @@ function pontuar(texto) {
 }
 
 
+// Identificação da peça no PDF: O.S, código, ou os dois.
+function montarReferencia(os, codigo) {
+  const partes = [];
+  if (os) partes.push('O.S ' + os);
+  if (codigo) partes.push('Código ' + codigo);
+  return partes.join(' - ');
+}
+
+
 // ═══════════════════════════════════════════════════════════
 //  SEPARAÇÃO: o que é constatação e o que são causas
 // ═══════════════════════════════════════════════════════════
@@ -486,7 +503,7 @@ function validarFormulario() {
   const completo = !!(
     document.getElementById('dgCliente').value.trim() &&
     document.getElementById('dgTipo').value &&
-    document.getElementById('dgOs').value.trim() &&
+    (document.getElementById('dgOs').value.trim() || document.getElementById('dgCodigo').value.trim()) &&
     document.getElementById('dgData').value &&
     constatacao
   );
@@ -502,6 +519,7 @@ function openDiagnosticoModal() {
   document.getElementById('dgCliente').value = '';
   document.getElementById('dgTipo').value = 'Motor de Partida';
   document.getElementById('dgOs').value = '';
+  document.getElementById('dgCodigo').value = '';
   document.getElementById('dgTexto').value = '';
   document.getElementById('dgData').value = today();
   document.getElementById('dgPreview').style.display = 'none';
@@ -636,11 +654,11 @@ function comoJpeg(img) {
   return desenharEmCanvas(img, 0, 0, img.naturalWidth, img.naturalHeight);
 }
 
-async function montarPdf({ tipo, os, cliente, data, constatacao, causas, fotos }) {
+async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas, fotos }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
   azRegistrarFontesInter(doc);
-  doc.setProperties({ title: 'Diagnóstico - ' + tipo + ' O.S ' + os });
+  doc.setProperties({ title: 'Diagnóstico - ' + tipo + ' ' + referencia });
 
   // ── Cabeçalho ──────────────────────────────────────────────
   const topo = ALT - 20;
@@ -669,7 +687,7 @@ async function montarPdf({ tipo, os, cliente, data, constatacao, causas, fotos }
   y -= 8;
   doc.setTextColor(BORDO);
   doc.setFont('InterSB'); doc.setFontSize(12.5);
-  doc.text(tipo + ' - O.S ' + os, MARG, Y(y));
+  doc.text(tipo + ' - ' + referencia, MARG, Y(y));
 
   // Data na linha do título; cliente na linha da peça/O.S.
   doc.setTextColor(MUTED);
@@ -786,20 +804,22 @@ async function gerarDiagnosticoPDF() {
   const osBruto = document.getElementById('dgOs').value.trim();
   const dataIso = document.getElementById('dgData').value;
   const cliente = document.getElementById('dgCliente').value.trim().toUpperCase();
+  const codigo = document.getElementById('dgCodigo').value.trim();
 
   if (!validarFormulario()) { showToast('Preencha todos os campos', 'error'); return; }
 
   const { constatacao, causas } = interpretarTexto(document.getElementById('dgTexto').value);
   const os = normalizarOs(osBruto).replace(/^O\.S\s*/, '');
+  const referencia = montarReferencia(os, codigo);
   const data = fmtDate(dataIso);
 
   showLoading(true);
   try {
-    const doc = await montarPdf({ tipo, os, cliente, data, constatacao, causas, fotos: _fotos });
-    const nomeArquivo = 'Diagnóstico - ' + tipo + ' O.S ' + os + '.pdf';
+    const doc = await montarPdf({ tipo, referencia, cliente, data, constatacao, causas, fotos: _fotos });
+    const nomeArquivo = 'Diagnóstico - ' + tipo + ' ' + referencia + '.pdf';
     const pdfBlob = doc.output('blob');
 
-    await salvarNoHistorico({ tipo, os, cliente, dataIso, constatacao, causas, pdfBlob, nomeArquivo });
+    await salvarNoHistorico({ tipo, os, codigo, referencia, cliente, dataIso, constatacao, causas, pdfBlob, nomeArquivo });
 
     baixarArquivo(pdfBlob, nomeArquivo);
     closeDiagnosticoModal();
@@ -837,16 +857,16 @@ async function baixarArquivo(blob, nome) {
 let _diagnosticos = [];   // cache em memória, mais recentes primeiro
 
 // Pasta do diagnóstico no bucket, separada por empresa e por O.S.
-function pastaDoDiagnostico(os, id) {
+function pastaDoDiagnostico(referencia, id) {
   const prefixo = AZ_DB.tbl('').replace(/_$/, '');   // 'az' ou 'azp'
-  return AZ_DB.storage.caminho(prefixo, 'O.S ' + os, id);
+  return AZ_DB.storage.caminho(prefixo, referencia, id);
 }
 
-async function salvarNoHistorico({ tipo, os, cliente, dataIso, constatacao, causas, pdfBlob, nomeArquivo }) {
+async function salvarNoHistorico({ tipo, os, codigo, referencia, cliente, dataIso, constatacao, causas, pdfBlob, nomeArquivo }) {
   const id = (window.crypto && crypto.randomUUID)
     ? crypto.randomUUID()
     : 'dg_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-  const pasta = pastaDoDiagnostico(os, id);
+  const pasta = pastaDoDiagnostico(referencia, id);
 
   let fotosUrls = [];
   let pdfUrl = null;
@@ -864,7 +884,8 @@ async function salvarNoHistorico({ tipo, os, cliente, dataIso, constatacao, caus
     await AZ_DB.insert(AZ_DB.tbl('diagnosticos'), {
       id,
       tipo_peca: tipo,
-      os,
+      os: os || null,
+      codigo: codigo || null,
       cliente,
       constatacao,
       causas,
@@ -882,7 +903,7 @@ async function salvarNoHistorico({ tipo, os, cliente, dataIso, constatacao, caus
 async function carregarDiagnosticos() {
   try {
     const lista = await AZ_DB.get(AZ_DB.tbl('diagnosticos'),
-      '?select=id,tipo_peca,os,cliente,constatacao,causas,fotos,data,pdf_url,nome_arquivo,criado_em&order=criado_em.desc.nullslast');
+      '?select=id,tipo_peca,os,codigo,cliente,constatacao,causas,fotos,data,pdf_url,nome_arquivo,criado_em&order=criado_em.desc.nullslast');
     _diagnosticos = lista || [];
   } catch (e) {
     console.error('Erro ao carregar diagnósticos:', e);
@@ -896,7 +917,7 @@ function criarLinhaDiagnostico(item) {
   const dataFmt = item.data ? fmtDate(item.data) : '';
   row.innerHTML = `
     <div style="flex:1;min-width:0">
-      <div class="item-name">${esc(item.tipo_peca)} — O.S ${esc(item.os)}</div>
+      <div class="item-name">${esc(item.tipo_peca)} — ${esc(montarReferencia(item.os, item.codigo))}</div>
       <div class="item-meta">${item.cliente ? esc(item.cliente) + ' · ' : ''}${dataFmt}${item.constatacao ? ' · ' + esc(item.constatacao) : ''}</div>
     </div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -914,13 +935,15 @@ function renderHistorico() {
 
   const busca = (document.getElementById('buscaOs').value || '').trim().toLowerCase();
   const lista = busca
-    ? _diagnosticos.filter(d => String(d.os || '').toLowerCase().includes(busca))
+    ? _diagnosticos.filter(d =>
+        String(d.os || '').toLowerCase().includes(busca) ||
+        String(d.codigo || '').toLowerCase().includes(busca))
     : _diagnosticos;
 
   if (!lista.length) {
     empty.style.display = '';
     empty.querySelector('div').textContent = busca
-      ? 'Nenhum diagnóstico encontrado para essa O.S'
+      ? 'Nenhum diagnóstico encontrado para essa busca'
       : 'Nenhum diagnóstico gerado ainda';
     return;
   }
@@ -953,7 +976,7 @@ async function excluirDiagnostico(id) {
   const item = _diagnosticos.find(d => d.id === id);
   try {
     if (item) {
-      const pasta = pastaDoDiagnostico(item.os, item.id);
+      const pasta = pastaDoDiagnostico(montarReferencia(item.os, item.codigo), item.id);
       const arquivos = (item.fotos || []).concat(item.pdf_url ? [item.pdf_url] : []);
       await Promise.all(arquivos.map(url => {
         const nome = url.split('/').pop();
