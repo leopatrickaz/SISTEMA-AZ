@@ -66,8 +66,9 @@ body {
    para que TODOS apareçam sem precisar rolar — logo e rodapé
    (Trocar empresa / Sair) ficam sempre fixos e visíveis, em
    qualquer módulo e em qualquer uma das empresas.
-   (vendas.html usa o id "...Desktop" para a lista da sidebar fixa) */
-#sidebarModulosList, #sidebarModulosListDesktop {
+   (vendas.html usa o id "...Desktop" para a lista da sidebar fixa,
+   e "...Mobile" é a lista dentro do menu deslizante do celular) */
+#sidebarModulosList, #sidebarModulosListDesktop, #sidebarModulosListMobile {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -80,8 +81,8 @@ body {
   --sb-desc-display: block;
   --sb-mb: 4px;
 }
-#sidebarModulosList::-webkit-scrollbar, #sidebarModulosListDesktop::-webkit-scrollbar { display: none; }
-#sidebarModulosList.sb-compact, #sidebarModulosListDesktop.sb-compact {
+#sidebarModulosList::-webkit-scrollbar, #sidebarModulosListDesktop::-webkit-scrollbar, #sidebarModulosListMobile::-webkit-scrollbar { display: none; }
+#sidebarModulosList.sb-compact, #sidebarModulosListDesktop.sb-compact, #sidebarModulosListMobile.sb-compact {
   --sb-pad: 8px;
   --sb-gap: 10px;
   --sb-icon: 17px;
@@ -89,7 +90,7 @@ body {
   --sb-desc: 10px;
   --sb-mb: 2px;
 }
-#sidebarModulosList.sb-ultra, #sidebarModulosListDesktop.sb-ultra {
+#sidebarModulosList.sb-ultra, #sidebarModulosListDesktop.sb-ultra, #sidebarModulosListMobile.sb-ultra {
   --sb-pad: 6px 8px;
   --sb-gap: 8px;
   --sb-icon: 15px;
@@ -98,11 +99,11 @@ body {
   --sb-mb: 0px;
 }
 
-.sb-mod-item  { display: flex; align-items: center; gap: var(--sb-gap); padding: var(--sb-pad); border-radius: 8px; color: #fff; margin-bottom: var(--sb-mb); }
-.sb-mod-icon  { flex-shrink: 0; display: flex; width: var(--sb-icon); height: var(--sb-icon); }
+.sb-mod-item  { display: flex; align-items: center; gap: var(--sb-gap, 12px); padding: var(--sb-pad, 12px); border-radius: 8px; color: #fff; margin-bottom: var(--sb-mb, 4px); }
+.sb-mod-icon  { flex-shrink: 0; display: flex; width: var(--sb-icon, 20px); height: var(--sb-icon, 20px); }
 .sb-mod-icon svg { width: 100%; height: 100%; }
-.sb-mod-name  { font-weight: 600; font-size: var(--sb-name); display: flex; align-items: center; }
-.sb-mod-desc  { font-size: var(--sb-desc); color: rgba(255,255,255,0.5); display: var(--sb-desc-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-mod-name  { font-weight: 600; font-size: var(--sb-name, 14px); display: flex; align-items: center; }
+.sb-mod-desc  { font-size: var(--sb-desc, 11px); color: rgba(255,255,255,0.5); display: var(--sb-desc-display, block); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .sidebar-logo    { display: flex; align-items: center; gap: 10px; padding: 12px 8px 20px; margin-bottom: 8px; }
 .logo-icon       { width: 40px; height: 40px; background: var(--sidebar-active); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
