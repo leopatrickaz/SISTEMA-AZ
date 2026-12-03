@@ -24,6 +24,10 @@
       color: var(--primary); opacity: 0.85;
     }
     .dg-caps-btn.active:hover { opacity: 1; }
+    /* No celular o botão precisa de área de toque maior */
+    @media (max-width: 640px) {
+      .dg-caps-btn { width: 40px; height: 40px; font-size: 15px; }
+    }
   </style>
 </head>
 <body>
@@ -166,6 +170,7 @@
         <label class="form-label">Fotos (até 2)</label>
         <input type="file" id="dgFotos" accept="image/*" multiple onchange="onFotosSelecionadas(this)"
                style="font-size:12px;width:100%;box-sizing:border-box" />
+        <div id="dgFotosRestantes" style="font-size:11px;color:var(--muted);margin-top:4px"></div>
         <div id="dgFotosPreview" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"></div>
       </div>
 
@@ -216,6 +221,7 @@ if (mobile) mobile.innerHTML = document.getElementById('sidebarModulosList').inn
 
 const BUCKET = 'diagnosticos';
 const LOGO_URL = '/assets/logos/az-remanufaturados.png';
+const MAX_FOTOS = 2;
 
 
 // ═══════════════════════════════════════════════════════════
@@ -537,6 +543,7 @@ function openDiagnosticoModal() {
   document.getElementById('dgPreview').style.display = 'none';
   document.getElementById('dgFotos').value = '';
   document.getElementById('dgFotosPreview').innerHTML = '';
+  document.getElementById('dgFotosRestantes').textContent = '';
   atualizarDgCapsBtn();
   validarFormulario();
   document.getElementById('diagnosticoOverlay').classList.add('open');
@@ -546,35 +553,55 @@ function closeDiagnosticoModal() {
   document.getElementById('diagnosticoOverlay').classList.remove('open');
 }
 
+// As fotos vão sendo acumuladas, não substituídas: no celular a câmera
+// entrega uma foto por vez, então é a única forma de chegar nas duas.
 function onFotosSelecionadas(input) {
-  const arquivos = Array.from(input.files || []).slice(0, 2);
-  if ((input.files || []).length > 2) showToast('Por enquanto são aceitas no máximo 2 fotos', 'error');
-  _fotos = [];
-  document.getElementById('dgFotosPreview').innerHTML = '';
+  const escolhidas = Array.from(input.files || []);
+  input.value = '';                      // permite escolher o mesmo arquivo de novo
+  if (!escolhidas.length) return;
 
-  arquivos.forEach(file => {
+  const vagas = MAX_FOTOS - _fotos.length;
+  if (vagas <= 0) { showToast('Máximo de ' + MAX_FOTOS + ' fotos', 'error'); return; }
+  if (escolhidas.length > vagas) showToast('Só cabem mais ' + vagas + ' foto(s)', 'error');
+
+  escolhidas.slice(0, vagas).forEach(file => {
     const reader = new FileReader();
     reader.onload = e => {
       const img = new Image();
       img.onload = () => {
+        if (_fotos.length >= MAX_FOTOS) return;
         _fotos.push({ file, dataUrl: e.target.result, img });
         renderPreviewFotos();
       };
+      img.onerror = () => showToast('Não foi possível ler "' + file.name + '"', 'error');
       img.src = e.target.result;
     };
+    reader.onerror = () => showToast('Não foi possível ler "' + file.name + '"', 'error');
     reader.readAsDataURL(file);
   });
+}
+
+function removerFoto(i) {
+  _fotos.splice(i, 1);
+  renderPreviewFotos();
 }
 
 function renderPreviewFotos() {
   const box = document.getElementById('dgFotosPreview');
   box.innerHTML = '';
-  _fotos.forEach(f => {
+  _fotos.forEach((f, i) => {
     const el = document.createElement('div');
-    el.style.cssText = 'width:96px;height:96px;border:1px solid #e2e5ec;border-radius:8px;overflow:hidden;background:#f7f4f1;display:flex;align-items:center;justify-content:center';
-    el.innerHTML = '<img src="' + f.dataUrl + '" style="max-width:100%;max-height:100%;display:block" />';
+    el.style.cssText = 'position:relative;width:96px;height:96px;border:1px solid #e2e5ec;border-radius:8px;overflow:hidden;background:#f7f4f1;display:flex;align-items:center;justify-content:center';
+    el.innerHTML =
+      '<img src="' + f.dataUrl + '" style="max-width:100%;max-height:100%;display:block" />' +
+      '<button type="button" onclick="removerFoto(' + i + ')" aria-label="Remover foto" ' +
+        'style="position:absolute;top:4px;right:4px;width:32px;height:32px;border:none;border-radius:50%;' +
+        'background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1;cursor:pointer;' +
+        'display:flex;align-items:center;justify-content:center">✕</button>';
     box.appendChild(el);
   });
+  document.getElementById('dgFotosRestantes').textContent =
+    _fotos.length >= MAX_FOTOS ? 'Limite de 2 fotos atingido' : (_fotos.length ? 'Pode adicionar mais 1 foto' : '');
 }
 
 
@@ -609,7 +636,25 @@ function carregarImagem(src) {
   });
 }
 
-// Corte central para a proporção alvo, sem reduzir a resolução.
+// Teto de resolução das fotos no PDF. A caixa da foto tem ~82 mm de largura,
+// então 1600 px dão mais de 450 dpi — acima disso só engorda o arquivo, o que
+// no celular significa demora para gerar e para enviar.
+const MAX_LADO_FOTO = 1600;
+
+function desenharEmCanvas(img, sx, sy, sw, sh) {
+  const escala = Math.min(1, MAX_LADO_FOTO / Math.max(sw, sh));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(sw * escala);
+  canvas.height = Math.round(sh * escala);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';                          // JPEG não tem transparência
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.9);
+}
+
+// Corte central para a proporção alvo.
 function recortarCentro(img, proporcao) {
   const iw = img.naturalWidth, ih = img.naturalHeight;
   let sx = 0, sy = 0, sw = iw, sh = ih;
@@ -620,22 +665,12 @@ function recortarCentro(img, proporcao) {
     sh = Math.round(iw / proporcao);
     sy = Math.round((ih - sh) / 2);
   }
-  const canvas = document.createElement('canvas');
-  canvas.width = sw; canvas.height = sh;
-  canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-  return canvas.toDataURL('image/jpeg', 0.95);
+  return desenharEmCanvas(img, sx, sy, sw, sh);
 }
 
-// JPEG na resolução original (mantém a nitidez e evita PDF gigante).
+// Foto inteira, usada quando as orientações são diferentes.
 function comoJpeg(img) {
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);   // JPEG não tem transparência
-  ctx.drawImage(img, 0, 0);
-  return canvas.toDataURL('image/jpeg', 0.95);
+  return desenharEmCanvas(img, 0, 0, img.naturalWidth, img.naturalHeight);
 }
 
 async function montarPdf({ tipo, os, cliente, data, constatacao, causas, fotos }) {
@@ -663,19 +698,21 @@ async function montarPdf({ tipo, os, cliente, data, constatacao, causas, fotos }
 
   // ── Título ─────────────────────────────────────────────────
   y -= 16;
+  const yTitulo = y;
   doc.setTextColor(INK);
   doc.setFont('InterXB'); doc.setFontSize(20);
-  doc.text('Diagnóstico', MARG, Y(y));
+  doc.text('Diagnóstico', MARG, Y(yTitulo));
 
   y -= 8;
   doc.setTextColor(BORDO);
   doc.setFont('InterSB'); doc.setFontSize(12.5);
   doc.text(tipo + ' - O.S ' + os, MARG, Y(y));
 
+  // Data na linha do título; cliente na linha da peça/O.S.
   doc.setTextColor(MUTED);
   doc.setFont('Inter'); doc.setFontSize(9);
-  doc.text(data, LARG - MARG, Y(y), { align: 'right' });
-  doc.text('Cliente: ' + cliente, LARG - MARG, Y(y - 5), { align: 'right' });
+  doc.text(data, LARG - MARG, Y(yTitulo), { align: 'right' });
+  doc.text('Cliente: ' + cliente, LARG - MARG, Y(y), { align: 'right' });
 
   // Rótulo de seção + linha fina; devolve o y do conteúdo
   function secao(yAtual, rotulo) {
