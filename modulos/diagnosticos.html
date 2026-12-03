@@ -156,7 +156,7 @@
       </div>
 
       <div class="form-field" style="margin-top:16px">
-        <label class="form-label">Fotos (até 4)</label>
+        <label class="form-label">Fotos (até 6)</label>
         <input type="file" id="dgFotos" accept="image/*" multiple onchange="onFotosSelecionadas(this)"
                style="font-size:12px;width:100%;box-sizing:border-box" />
         <div id="dgFotosRestantes" style="font-size:11px;color:var(--muted);margin-top:4px"></div>
@@ -207,7 +207,7 @@ if (mobile) mobile.innerHTML = document.getElementById('sidebarModulosList').inn
 
 const BUCKET = 'diagnosticos';
 const LOGO_URL = '/assets/logos/az-remanufaturados.png';
-const MAX_FOTOS = 4;
+const MAX_FOTOS = 6;
 
 
 // ═══════════════════════════════════════════════════════════
@@ -746,9 +746,13 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
     y = secao(y, 'Registro fotográfico');
 
     const gap = 5;
-    let cel = (UTIL - gap) / 2;               // sempre duas colunas de largura
-    const linhas = Math.ceil(fotos.length / 2);
-    const dispLinha = (y - 32 - gap * (linhas - 1)) / linhas;   // folga até o rodapé
+    // Grade: até 2 fotos numa linha só; 3 e 4 em duas colunas; 5 e 6 em três.
+    // A última linha pode ficar incompleta e aparece centralizada.
+    const colunas = fotos.length <= 2 ? fotos.length : (fotos.length <= 4 ? 2 : 3);
+    const linhas = Math.ceil(fotos.length / colunas);
+
+    const largMax = (UTIL - gap * (colunas - 1)) / colunas;
+    const altMax = (y - 32 - gap * (linhas - 1)) / linhas;      // folga até o rodapé
 
     const aspectos = fotos.map(f => f.img.naturalWidth / f.img.naturalHeight);
 
@@ -757,20 +761,28 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
     // com fundo, para não cortar peça nenhuma.
     const cortar = Math.max(...aspectos) / Math.min(...aspectos) <= 1.25;
 
-    let hCel;
+    let cel, hCel;
     if (cortar) {
-      const prop = aspectos.reduce((a, b) => a + b, 0) / aspectos.length;
-      hCel = Math.min(cel / prop, dispLinha);
-      cel = hCel * prop;
+      // A caixa cresce para ocupar o espaço livre, mas sem se afastar demais
+      // da proporção das fotos — assim elas ficam grandes sem perder metade
+      // da peça no corte.
+      const natural = aspectos.reduce((a, b) => a + b, 0) / aspectos.length;
+      const alvo = largMax / altMax;
+      const proporcao = Math.min(natural * 1.4, Math.max(natural / 1.4, alvo));
+      if (proporcao > alvo) { cel = largMax; hCel = cel / proporcao; }
+      else                  { hCel = altMax; cel = hCel * proporcao; }
     } else {
-      hCel = Math.min(dispLinha, cel * 1.15);
+      // Sem corte a foto é encaixada dentro da caixa, então a caixa pode
+      // ocupar todo o espaço disponível.
+      cel = largMax;
+      hCel = altMax;
     }
 
     fotos.forEach((foto, i) => {
-      const linha = Math.floor(i / 2);
-      const coluna = i % 2;
-      // Quantas fotos nesta linha — a última pode ter só uma, que fica centralizada.
-      const nestaLinha = Math.min(2, fotos.length - linha * 2);
+      const linha = Math.floor(i / colunas);
+      const coluna = i % colunas;
+      // Quantas fotos nesta linha — a última pode ter menos, e fica centralizada.
+      const nestaLinha = Math.min(colunas, fotos.length - linha * colunas);
       const larguraLinha = nestaLinha * cel + (nestaLinha - 1) * gap;
       const x = MARG + (UTIL - larguraLinha) / 2 + coluna * (cel + gap);
       const topoCaixa = Y(y - linha * (hCel + gap));   // o topo da caixa desce a cada linha
