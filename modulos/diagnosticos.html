@@ -10,6 +10,21 @@
   <title>Diagnósticos — AZ Remanufaturados</title>
   <link rel="stylesheet" href="/shared/styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    .dg-caps-btn {
+      width: 30px; height: 30px; flex-shrink: 0;
+      border: 1px solid var(--border); border-radius: 6px; background: #fff;
+      color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.15s; opacity: 0.55; padding: 0;
+    }
+    .dg-caps-btn:hover { opacity: 1; }
+    .dg-caps-btn.active {
+      background: var(--primary-light); border-color: var(--primary);
+      color: var(--primary); opacity: 0.85;
+    }
+    .dg-caps-btn.active:hover { opacity: 1; }
+  </style>
 </head>
 <body>
 
@@ -154,10 +169,13 @@
         <div id="dgFotosPreview" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"></div>
       </div>
 
-      <div class="form-actions">
-        <button class="btn btn-ghost" onclick="closeDiagnosticoModal()">Cancelar</button>
-        <button class="btn btn-primary" id="btnGerarPdf" onclick="gerarDiagnosticoPDF()" disabled
-                style="opacity:.45;cursor:not-allowed">Gerar PDF</button>
+      <div class="form-actions" style="justify-content:space-between;align-items:center">
+        <button type="button" id="dgCapsToggle" class="dg-caps-btn" onclick="toggleDgCaps()" title="Maiúscula automática ativada — clique para desativar">A</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-ghost" onclick="closeDiagnosticoModal()">Cancelar</button>
+          <button class="btn btn-primary" id="btnGerarPdf" onclick="gerarDiagnosticoPDF()" disabled
+                  style="opacity:.45;cursor:not-allowed">Gerar PDF</button>
+        </div>
       </div>
 
     </div>
@@ -439,6 +457,58 @@ function atualizarPreview() {
 
 let _fotos = [];   // { file, dataUrl, img }
 
+// ── Maiúscula automática (mesmo esquema do módulo de Orçamentos) ──
+const DG_CAPS_KEY = 'az_dg_caps_ativo';
+let dgCapsAtivo = localStorage.getItem(DG_CAPS_KEY) !== '0';
+
+function aplicarMaiuscula(el) {
+  if (!dgCapsAtivo || !el) return;
+  const start = el.selectionStart, end = el.selectionEnd;
+  const upper = el.value.toUpperCase();
+  if (upper === el.value) return;
+  el.value = upper;
+  if (start !== null && start !== undefined) {
+    try { el.setSelectionRange(start, end); } catch (_) {}
+  }
+}
+
+function atualizarDgCapsBtn() {
+  const btn = document.getElementById('dgCapsToggle');
+  if (!btn) return;
+  btn.classList.toggle('active', dgCapsAtivo);
+  btn.title = dgCapsAtivo
+    ? 'Maiúscula automática ativada — clique para desativar'
+    : 'Maiúscula automática desativada — clique para ativar';
+}
+
+function toggleDgCaps() {
+  if (dgCapsAtivo) {
+    openConfirm(
+      'Desativar maiúscula automática?',
+      'Os textos digitados neste diagnóstico (cliente, O.S e o texto do diagnóstico) vão parar de ser convertidos automaticamente para maiúsculas. Tem certeza que deseja desativar?',
+      () => {
+        dgCapsAtivo = false;
+        localStorage.setItem(DG_CAPS_KEY, '0');
+        atualizarDgCapsBtn();
+      }
+    );
+  } else {
+    dgCapsAtivo = true;
+    localStorage.setItem(DG_CAPS_KEY, '1');
+    atualizarDgCapsBtn();
+  }
+}
+
+// Converte para maiúsculas enquanto o usuário digita nos campos de texto
+document.getElementById('diagnosticoOverlay').addEventListener('input', function (e) {
+  const el = e.target;
+  if (el.id === 'dgCliente' || el.id === 'dgOs' || el.id === 'dgTexto') {
+    aplicarMaiuscula(el);
+    if (el.id === 'dgTexto') atualizarPreview();
+    validarFormulario();
+  }
+});
+
 // O botão só libera quando todos os campos obrigatórios estiverem preenchidos
 // (as fotos são opcionais).
 function validarFormulario() {
@@ -467,6 +537,7 @@ function openDiagnosticoModal() {
   document.getElementById('dgPreview').style.display = 'none';
   document.getElementById('dgFotos').value = '';
   document.getElementById('dgFotosPreview').innerHTML = '';
+  atualizarDgCapsBtn();
   validarFormulario();
   document.getElementById('diagnosticoOverlay').classList.add('open');
 }
