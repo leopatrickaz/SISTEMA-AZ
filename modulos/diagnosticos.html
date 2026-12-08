@@ -295,16 +295,31 @@ const VOCABULARIO = (
   'constatado apresentou apresenta apresentava realizado realizada encontrado encontrada ' +
   'necessário necessária devido durante entre sobre quando porque para pelo pela com sem por ' +
   'mau uso danificado danificada rompido rompida solto solta frouxo queima ' +
+  'quebrado trincado empenado gasto usado original componente sinais focinho ' +
+  'planetário embuchamento porta engrenagem engrenagens coletor tampa mola molas ' +
   'bosch delco valeo denso mitsubishi hitachi marelli prestolite remy nikko zen indiel ' +
   'scania volvo mercedes iveco ford volkswagen cummins perkins maxion caterpillar agrale randon'
 ).split(' ');
 
 const semAcento = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-// Índice: forma sem acento -> palavra certa (com acento).
+// Índice: forma sem acento -> palavra certa (com acento). Inclui o plural de
+// todas as palavras e o feminino/masculino dos particípios (queimado/queimada/
+// queimados...), para que a concordância do texto nunca seja "corrigida".
 const VOCAB_INDEX = (() => {
   const idx = {};
-  VOCABULARIO.forEach(p => { if (!(semAcento(p) in idx)) idx[semAcento(p)] = p; });
+  const add = p => { const k = semAcento(p); if (!(k in idx)) idx[k] = p; };
+  VOCABULARIO.forEach(add);
+  VOCABULARIO.forEach(p => {
+    if (/[aeiouáéíóú]$/.test(p)) add(p + 's');
+    if (/[rz]$/.test(p)) add(p + 'es');
+    const part = p.match(/^(.*[ai]d)([oa])$/);          // -ado/-ada/-ido/-ida
+    if (part) {
+      const outro = part[2] === 'o' ? 'a' : 'o';
+      add(part[1] + outro);
+      add(part[1] + outro + 's');
+    }
+  });
   return idx;
 })();
 
@@ -331,10 +346,12 @@ function distancia(a, b, limite) {
 
 // Devolve a palavra certa para uma digitada errada, ou null se não houver
 // uma única candidata clara (melhor deixar como está do que trocar errado).
+// Só conserta UMA letra de diferença e só em palavras de 7+ letras: com duas
+// letras de folga o corretor trocava palavra certa por outra parecida
+// ("quebrado" -> "queimado"), e em palavra curta ("certo" -> "curto") também.
 function sugerir(palavraSemAcento) {
-  const n = palavraSemAcento.length;
-  const limite = n >= 8 ? 2 : (n >= 5 ? 1 : 0);
-  if (!limite) return null;
+  if (palavraSemAcento.length < 7) return null;
+  const limite = 1;
   let melhor = null, melhorDist = limite + 1, empate = false;
   for (const chave in VOCAB_INDEX) {
     const d = distancia(palavraSemAcento, chave, limite);
@@ -712,11 +729,18 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
   y -= 18;
   y = secao(y, 'Constatação');
 
-  doc.setFillColor(FUNDO);
-  doc.roundedRect(MARG, Y(y - 5 + 13), UTIL, 13, 2, 2, 'F');
-  doc.setTextColor(INK);
+  // Texto longo quebra em mais linhas e a caixa cresce para baixo; com uma
+  // linha só a caixa fica exatamente como no modelo (13 mm).
   doc.setFont('InterSB'); doc.setFontSize(12.5);
-  doc.text(constatacao, MARG + 6, Y(y + 0.5));
+  const linhasConst = doc.splitTextToSize(constatacao, UTIL - 12);
+  const entrelinhaConst = 6;
+  const extraConst = (linhasConst.length - 1) * entrelinhaConst;
+
+  doc.setFillColor(FUNDO);
+  doc.roundedRect(MARG, Y(y - 5 + 13), UTIL, 13 + extraConst, 2, 2, 'F');
+  doc.setTextColor(INK);
+  linhasConst.forEach((linha, i) => doc.text(linha, MARG + 6, Y(y + 0.5 - i * entrelinhaConst)));
+  y -= extraConst;
 
   // ── Possíveis causas ───────────────────────────────────────
   if (causas.length) {
