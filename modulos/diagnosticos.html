@@ -655,21 +655,7 @@ function desenharEmCanvas(img, sx, sy, sw, sh) {
   return canvas.toDataURL('image/jpeg', 0.9);
 }
 
-// Corte central para a proporção alvo.
-function recortarCentro(img, proporcao) {
-  const iw = img.naturalWidth, ih = img.naturalHeight;
-  let sx = 0, sy = 0, sw = iw, sh = ih;
-  if (iw / ih > proporcao) {
-    sw = Math.round(ih * proporcao);
-    sx = Math.round((iw - sw) / 2);
-  } else {
-    sh = Math.round(iw / proporcao);
-    sy = Math.round((ih - sh) / 2);
-  }
-  return desenharEmCanvas(img, sx, sy, sw, sh);
-}
-
-// Foto inteira, usada quando as orientações são diferentes.
+// Foto inteira (nunca cortada: a marcação feita na foto não pode sumir).
 function comoJpeg(img) {
   return desenharEmCanvas(img, 0, 0, img.naturalWidth, img.naturalHeight);
 }
@@ -680,22 +666,27 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
   azRegistrarFontesInter(doc);
   doc.setProperties({ title: 'Diagnóstico - ' + tipo + ' ' + referencia });
 
-  // ── Cabeçalho ──────────────────────────────────────────────
-  const topo = ALT - 20;
-  const altLogo = 17;
+  // ── Cabeçalho (repetido se as fotos forem para outra página) ──
   const logo = await carregarImagem(LOGO_URL);
-  const largLogo = altLogo * (logo.naturalWidth / logo.naturalHeight);
-  doc.addImage(logo, 'PNG', MARG, Y(topo), largLogo, altLogo);
+  function cabecalho() {
+    const topo = ALT - 20;
+    const altLogo = 17;
+    const largLogo = altLogo * (logo.naturalWidth / logo.naturalHeight);
+    doc.addImage(logo, 'PNG', MARG, Y(topo), largLogo, altLogo);
 
-  doc.setTextColor(MUTED);
-  doc.setFont('Inter'); doc.setFontSize(8.5);
-  doc.text('Motores de partida e alternadores', LARG - MARG, Y(topo - 7),   { align: 'right' });
-  doc.text('Linha pesada',                      LARG - MARG, Y(topo - 11.5), { align: 'right' });
+    doc.setTextColor(MUTED);
+    doc.setFont('Inter'); doc.setFontSize(8.5);
+    doc.text('Motores de partida e alternadores', LARG - MARG, Y(topo - 7),   { align: 'right' });
+    doc.text('Linha pesada',                      LARG - MARG, Y(topo - 11.5), { align: 'right' });
 
-  let y = topo - altLogo - 8;
-  doc.setDrawColor(BORDO);
-  doc.setLineWidth(2 * PT);
-  doc.line(MARG, Y(y), LARG - MARG, Y(y));
+    const yRegua = topo - altLogo - 8;
+    doc.setDrawColor(BORDO);
+    doc.setLineWidth(2 * PT);
+    doc.line(MARG, Y(yRegua), LARG - MARG, Y(yRegua));
+    return yRegua;
+  }
+
+  let y = cabecalho();
 
   // ── Título ─────────────────────────────────────────────────
   y -= 16;
@@ -767,77 +758,73 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
 
   // ── Registro fotográfico ───────────────────────────────────
   if (fotos.length) {
-    y -= 4;
-    y = secao(y, 'Registro fotográfico');
-
     const gap = 5;
     // Grade: até 2 fotos numa linha só; 3 e 4 em duas colunas; 5 e 6 em três.
     // A última linha pode ficar incompleta e aparece centralizada.
     const colunas = fotos.length <= 2 ? fotos.length : (fotos.length <= 4 ? 2 : 3);
     const linhas = Math.ceil(fotos.length / colunas);
-
     const largMax = (UTIL - gap * (colunas - 1)) / colunas;
-    const altMax = (y - 32 - gap * (linhas - 1)) / linhas;      // folga até o rodapé
 
+    // As caixas seguem o formato médio das fotos e as fotos entram inteiras,
+    // sem corte — a marcação feita na peça nunca pode ficar de fora.
     const aspectos = fotos.map(f => f.img.naturalWidth / f.img.naturalHeight);
+    const formato = aspectos.reduce((a, b) => a + b, 0) / aspectos.length;
 
-    // Fotos de orientações parecidas: corta para preencher a caixa.
-    // Orientações diferentes (uma deitada, outra em pé): encaixa inteira,
-    // com fundo, para não cortar peça nenhuma.
-    const cortar = Math.max(...aspectos) / Math.min(...aspectos) <= 1.25;
-
-    let cel, hCel;
-    if (cortar) {
-      // A caixa cresce para ocupar o espaço livre, mas sem se afastar demais
-      // da proporção das fotos — assim elas ficam grandes sem perder metade
-      // da peça no corte.
-      const natural = aspectos.reduce((a, b) => a + b, 0) / aspectos.length;
-      const alvo = largMax / altMax;
-      const proporcao = Math.min(natural * 1.4, Math.max(natural / 1.4, alvo));
-      if (proporcao > alvo) { cel = largMax; hCel = cel / proporcao; }
-      else                  { hCel = altMax; cel = hCel * proporcao; }
-    } else {
-      // Sem corte a foto é encaixada dentro da caixa, então a caixa pode
-      // ocupar todo o espaço disponível.
-      cel = largMax;
-      hCel = altMax;
+    // Maior caixa que cabe no espaço vertical disponível para a grade.
+    function medirCaixa(espaco) {
+      const altMax = (espaco - gap * (linhas - 1)) / linhas;
+      let w = largMax, h = w / formato;
+      if (h > altMax) { h = altMax; w = h * formato; }
+      return { w, h };
     }
+
+    // Se sobrou pouco espaço nesta página (texto longo), as fotos ficariam
+    // minúsculas: nesse caso elas vão para uma página só delas, em tamanho bom.
+    const FOTO_MIN = 55;   // altura mínima de cada foto, em mm
+    let yRotulo = y - 4;
+    let caixa = medirCaixa(yRotulo - 11 - 32);
+    if (caixa.h < FOTO_MIN) {
+      doc.addPage();
+      yRotulo = cabecalho() - 12;
+      caixa = medirCaixa(yRotulo - 11 - 32);
+    }
+    y = secao(yRotulo, 'Registro fotográfico');
 
     fotos.forEach((foto, i) => {
       const linha = Math.floor(i / colunas);
       const coluna = i % colunas;
       // Quantas fotos nesta linha — a última pode ter menos, e fica centralizada.
       const nestaLinha = Math.min(colunas, fotos.length - linha * colunas);
-      const larguraLinha = nestaLinha * cel + (nestaLinha - 1) * gap;
-      const x = MARG + (UTIL - larguraLinha) / 2 + coluna * (cel + gap);
-      const topoCaixa = Y(y - linha * (hCel + gap));   // o topo da caixa desce a cada linha
+      const larguraLinha = nestaLinha * caixa.w + (nestaLinha - 1) * gap;
+      const x = MARG + (UTIL - larguraLinha) / 2 + coluna * (caixa.w + gap);
+      const topoCaixa = Y(y - linha * (caixa.h + gap));
 
-      if (cortar) {
-        doc.addImage(recortarCentro(foto.img, cel / hCel), 'JPEG', x, topoCaixa, cel, hCel);
-      } else {
-        doc.setFillColor(FUNDO);
-        doc.rect(x, topoCaixa, cel, hCel, 'F');
-        const iw = foto.img.naturalWidth, ih = foto.img.naturalHeight;
-        const esc = Math.min(cel / iw, hCel / ih);
-        const w = iw * esc, h = ih * esc;
-        doc.addImage(comoJpeg(foto.img), 'JPEG', x + (cel - w) / 2, topoCaixa + (hCel - h) / 2, w, h);
-      }
+      // fundo (só aparece se a foto tiver formato diferente da média)
+      doc.setFillColor(FUNDO);
+      doc.rect(x, topoCaixa, caixa.w, caixa.h, 'F');
+      const iw = foto.img.naturalWidth, ih = foto.img.naturalHeight;
+      const esc = Math.min(caixa.w / iw, caixa.h / ih);
+      const w = iw * esc, h = ih * esc;
+      doc.addImage(comoJpeg(foto.img), 'JPEG', x + (caixa.w - w) / 2, topoCaixa + (caixa.h - h) / 2, w, h);
 
       doc.setDrawColor(LINE);
       doc.setLineWidth(0.7 * PT);
-      doc.rect(x, topoCaixa, cel, hCel, 'S');
+      doc.rect(x, topoCaixa, caixa.w, caixa.h, 'S');
     });
   }
 
-  // ── Rodapé ─────────────────────────────────────────────────
-  doc.setDrawColor(BORDO);
-  doc.setLineWidth(1.5 * PT);
-  doc.line(MARG, Y(24), LARG - MARG, Y(24));
+  // ── Rodapé (em todas as páginas) ───────────────────────────
+  for (let pg = 1; pg <= doc.getNumberOfPages(); pg++) {
+    doc.setPage(pg);
+    doc.setDrawColor(BORDO);
+    doc.setLineWidth(1.5 * PT);
+    doc.line(MARG, Y(24), LARG - MARG, Y(24));
 
-  doc.setTextColor(MUTED);
-  doc.setFont('Inter'); doc.setFontSize(8.5);
-  doc.text('Rua Iapó, 782 - Rebouças - Curitiba/PR   |   WhatsApp (41) 98414-4940', MARG, Y(18));
-  doc.text('az@azremanufaturados.com.br   |   azremanufaturados.com.br   |   @azremanufaturados', MARG, Y(13));
+    doc.setTextColor(MUTED);
+    doc.setFont('Inter'); doc.setFontSize(8.5);
+    doc.text('Rua Iapó, 782 - Rebouças - Curitiba/PR   |   WhatsApp (41) 98414-4940', MARG, Y(18));
+    doc.text('az@azremanufaturados.com.br   |   azremanufaturados.com.br   |   @azremanufaturados', MARG, Y(13));
+  }
 
   return doc;
 }
