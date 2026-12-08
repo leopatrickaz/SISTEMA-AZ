@@ -655,10 +655,50 @@ function desenharEmCanvas(img, sx, sy, sw, sh) {
   return canvas.toDataURL('image/jpeg', 0.9);
 }
 
-// Foto inteira (nunca cortada: a marcação feita na foto não pode sumir).
-function comoJpeg(img) {
-  return desenharEmCanvas(img, 0, 0, img.naturalWidth, img.naturalHeight);
+// Acha a marcação vermelha/laranja desenhada na foto (círculo, seta) e
+// devolve o centro dela, em proporção da imagem (0 a 1). Sem marcação, ou se
+// o vermelho tomar boa parte da foto (peça vermelha, não marcação): null.
+function centroDaMarcacao(img) {
+  const escala = 160 / Math.max(img.naturalWidth, img.naturalHeight);
+  const w = Math.max(1, Math.round(img.naturalWidth * escala));
+  const h = Math.max(1, Math.round(img.naturalHeight * escala));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  let n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, r = px[i], g = px[i + 1], b = px[i + 2];
+      if (r > 170 && r - g > 80 && r - b > 80) {
+        n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (n < 6 || n > w * h * 0.25) return null;
+  return { x: (x0 + x1) / 2 / w, y: (y0 + y1) / 2 / h };
 }
+
+// Recorte para a foto preencher a caixa inteira, no formato dela. A janela
+// do recorte se desloca para manter a marcação vermelha dentro; sem
+// marcação, recorta pelo centro.
+function recortarCentro(img, proporcao) {
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const alvo = centroDaMarcacao(img) || { x: 0.5, y: 0.5 };
+  let sx = 0, sy = 0, sw = iw, sh = ih;
+  if (iw / ih > proporcao) {
+    sw = Math.round(ih * proporcao);
+    sx = Math.round(Math.min(iw - sw, Math.max(0, alvo.x * iw - sw / 2)));
+  } else {
+    sh = Math.round(iw / proporcao);
+    sy = Math.round(Math.min(ih - sh, Math.max(0, alvo.y * ih - sh / 2)));
+  }
+  return desenharEmCanvas(img, sx, sy, sw, sh);
+}
+
 
 async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas, fotos }) {
   const { jsPDF } = window.jspdf;
@@ -765,8 +805,8 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
     const linhas = Math.ceil(fotos.length / colunas);
     const largMax = (UTIL - gap * (colunas - 1)) / colunas;
 
-    // As caixas seguem o formato médio das fotos e as fotos entram inteiras,
-    // sem corte — a marcação feita na peça nunca pode ficar de fora.
+    // Todas as caixas do mesmo tamanho, no formato médio das fotos, e cada
+    // foto preenche a sua caixa inteira (recorte central do que sobrar).
     const aspectos = fotos.map(f => f.img.naturalWidth / f.img.naturalHeight);
     const formato = aspectos.reduce((a, b) => a + b, 0) / aspectos.length;
 
@@ -778,12 +818,14 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
       return { w, h };
     }
 
-    // Se sobrou pouco espaço nesta página (texto longo), as fotos ficariam
-    // minúsculas: nesse caso elas vão para uma página só delas, em tamanho bom.
-    const FOTO_MIN = 55;   // altura mínima de cada foto, em mm
+    // Se nesta página as fotos ficariam pequenas (texto longo), elas vão para
+    // uma página só delas — mas só quando lá ficam maiores de verdade. Quando
+    // o limite é a largura (fotos deitadas, muitas por linha), ficam aqui.
+    const FOTO_MIN = 55;                          // altura mínima desejada, em mm
+    const ESPACO_PAG2 = (ALT - 20 - 17 - 8) - 12 - 11 - 32;
     let yRotulo = y - 4;
     let caixa = medirCaixa(yRotulo - 11 - 32);
-    if (caixa.h < FOTO_MIN) {
+    if (caixa.h < FOTO_MIN && medirCaixa(ESPACO_PAG2).h > caixa.h * 1.25) {
       doc.addPage();
       yRotulo = cabecalho() - 12;
       caixa = medirCaixa(yRotulo - 11 - 32);
@@ -799,13 +841,7 @@ async function montarPdf({ tipo, referencia, cliente, data, constatacao, causas,
       const x = MARG + (UTIL - larguraLinha) / 2 + coluna * (caixa.w + gap);
       const topoCaixa = Y(y - linha * (caixa.h + gap));
 
-      // fundo (só aparece se a foto tiver formato diferente da média)
-      doc.setFillColor(FUNDO);
-      doc.rect(x, topoCaixa, caixa.w, caixa.h, 'F');
-      const iw = foto.img.naturalWidth, ih = foto.img.naturalHeight;
-      const esc = Math.min(caixa.w / iw, caixa.h / ih);
-      const w = iw * esc, h = ih * esc;
-      doc.addImage(comoJpeg(foto.img), 'JPEG', x + (caixa.w - w) / 2, topoCaixa + (caixa.h - h) / 2, w, h);
+      doc.addImage(recortarCentro(foto.img, caixa.w / caixa.h), 'JPEG', x, topoCaixa, caixa.w, caixa.h);
 
       doc.setDrawColor(LINE);
       doc.setLineWidth(0.7 * PT);
