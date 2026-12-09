@@ -619,32 +619,8 @@ async function gerarOrcamentoPDF() {
     const pdfBase64 = btoa(binary);
     await salvarNoHistorico({ cliente, data: dataFmt, numero, obs, total, pdfBase64, nomeArquivo });
 
-    // iOS Safari: usa Web Share API para compartilhar o arquivo direto, sem blob URL
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    if (isIOS && navigator.share) {
-      const file = new File([pdfBlob], nomeArquivo, { type: 'application/pdf' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: nomeArquivo });
-          showToast('PDF gerado com sucesso!');
-          return;
-        } catch (e) {
-          // Usuário fechou a tela de compartilhamento: não é erro.
-          if (e && e.name === 'AbortError') return;
-          // Qualquer outra falha: cai no download normal abaixo.
-        }
-      }
-    }
-
-    // Desktop e outros: download direto
-    const blobUrl = URL.createObjectURL(pdfBlob);
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = nomeArquivo;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 100);
+    // iPhone: aviso com botão "Compartilhar"; computador: download direto
+    azEntregarArquivo(pdfBlob, nomeArquivo, nomeArquivo.replace(/\.pdf$/i, ''));
     showToast('PDF gerado com sucesso!');
   } catch(e) {
     showToast('Erro ao gerar PDF: ' + e.message, 'error');
@@ -804,20 +780,7 @@ async function abrirOrcamento(id) {
     if (!item || !item.pdf_base64) { showToast('PDF não encontrado', 'error'); return; }
     const nome = item.nome_arquivo || 'Orçamento.pdf';
     const blob = new Blob([Uint8Array.from(atob(item.pdf_base64), c => c.charCodeAt(0))], { type: 'application/pdf' });
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    if (isIOS && navigator.share) {
-      const file = new File([blob], nome, { type: 'application/pdf' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: nome }).catch(() => {});
-        return;
-      }
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = nome;
-    document.body.appendChild(a); a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 100);
+    azEntregarArquivo(blob, nome, nome.replace(/\.pdf$/i, ''));
   } catch (e) {
     showToast('Erro ao abrir orçamento: ' + e.message, 'error');
   }

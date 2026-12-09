@@ -47,6 +47,73 @@ function showLoading(show) {
 }
 
 
+// ── Entrega de PDF gerado (compartilhar no iPhone / baixar) ──
+// O iPhone só deixa compartilhar logo após um toque. Depois de gerar e salvar
+// o PDF (alguns segundos) ele recusava, o PDF abria no visualizador do Safari
+// e, compartilhando por lá, ia junto um link "blob:https://..." como legenda.
+// Por isso o PDF pronto aparece num aviso com o botão "Compartilhar": o toque
+// nele dispara o compartilhamento na hora, só com o arquivo e a legenda.
+
+function azBaixarDireto(blob, nome) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function azEntregarArquivo(blob, nome, legenda) {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const file = new File([blob], nome, { type: blob.type || 'application/pdf' });
+  if (isIOS && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    azAvisoCompartilhar(file, legenda);
+  } else {
+    azBaixarDireto(blob, nome);
+  }
+}
+
+function azAvisoCompartilhar(file, legenda) {
+  const anterior = document.getElementById('azShareOverlay');
+  if (anterior) anterior.remove();
+
+  const ov = document.createElement('div');
+  ov.id = 'azShareOverlay';
+  ov.className = 'overlay open';
+  ov.innerHTML = `
+    <div class="modal" style="max-width:400px;width:calc(100vw - 32px)">
+      <div class="modal-header">
+        <span class="modal-title">PDF pronto</span>
+        <button class="modal-close" type="button" data-fechar>✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:13px;color:var(--muted);word-break:break-word;margin-bottom:4px">${esc(file.name)}</div>
+        <div class="form-actions">
+          <button class="btn btn-ghost" type="button" data-fechar>Fechar</button>
+          <button class="btn btn-primary" type="button" data-compartilhar>Compartilhar</button>
+        </div>
+      </div>
+    </div>`;
+
+  const fechar = () => ov.remove();
+  ov.querySelectorAll('[data-fechar]').forEach(b => b.addEventListener('click', fechar));
+  ov.addEventListener('click', e => { if (e.target === ov) fechar(); });
+
+  ov.querySelector('[data-compartilhar]').addEventListener('click', () => {
+    const dados = { files: [file] };
+    if (legenda) dados.text = legenda;
+    navigator.share(dados).then(fechar).catch(e => {
+      if (e && e.name === 'AbortError') return;   // fechou a tela de compartilhar: pode tentar de novo
+      fechar();
+      azBaixarDireto(file, file.name);
+    });
+  });
+
+  document.body.appendChild(ov);
+}
+
+
 // ── Confirm dialog ───────────────────────────────────────────
 
 let _confirmCallback = null;
